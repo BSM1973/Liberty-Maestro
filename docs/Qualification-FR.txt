@@ -1,4 +1,4 @@
-LIBERTY MAESTRO v0.14 — QUALIFICATION PHYSIQUE
+LIBERTY MAESTRO v0.15 — QUALIFICATION PHYSIQUE
 Liberty Music Software
 
 1. Décompresser l'archive complète sans déplacer les sous-dossiers.
@@ -6,7 +6,10 @@ Liberty Music Software
    ou Qualification/Liberty Maestro Qualification.exe (Windows).
 3. Choisir VST3 puis Lancer les tests. Le VST3 de l'archive doit être
    détecté automatiquement. Au besoin, choisir son fichier/dossier .vst3.
-4. Sur Mac, après installation de l'AU v0.14 dans le dossier Components
+   Cocher Endurance pour ajouter 30 minutes de traitement simulées hors
+   ligne. Le test s'exécute plus vite que le temps réel ; l'interface peut
+   rester occupée pendant son exécution.
+4. Sur Mac, après installation de l'AU v0.15 dans le dossier Components
    et reconnaissance par macOS, sélectionner Audio Unit installé.
    L'utilitaire refuse de qualifier une version différente.
 5. Le rapport JSON est enregistré sur le Bureau. Envoyer ce fichier

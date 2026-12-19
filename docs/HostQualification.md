@@ -1,8 +1,8 @@
-# Liberty Maestro v0.14 — physical host qualification
+# Liberty Maestro v0.15 — physical host qualification
 
 Status: NOT RUN on physical hosts. Automated core and native processor tests are distinct from these physical tests. Do not mark the product Master Approved until each applicable result is recorded, or the limitation documented.
 
-The Qualification application in the build artifact probes the actual native wrapper and saves an offline JSON report on the machine running it. Run both the VST3 and registered AU (macOS), then perform the DAW/device/visual checklist. The wrapper report alone is not a physical DAW pass.
+The Qualification application in the build artifact probes the actual native wrapper and saves an offline JSON report on the machine running it. Run both the VST3 and registered AU (macOS), then perform the DAW/device/visual checklist. The wrapper report alone is not a physical DAW pass. v0.15 includes accelerated offline endurance; distinguish simulated seconds from wall seconds and from the required 30-minute real DAW/audio-device test.
 
 ## Matrix
 | Platform / format | Host | Required |
