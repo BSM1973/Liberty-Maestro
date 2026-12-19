@@ -1,4 +1,4 @@
-LIBERTY MAESTRO v0.15 — QUALIFICATION PHYSIQUE
+LIBERTY MAESTRO v0.16 — QUALIFICATION PHYSIQUE
 Liberty Music Software
 
 1. Décompresser l'archive complète sans déplacer les sous-dossiers.
@@ -9,7 +9,7 @@ Liberty Music Software
    Cocher Endurance pour ajouter 30 minutes de traitement simulées hors
    ligne. Le test s'exécute plus vite que le temps réel ; l'interface peut
    rester occupée pendant son exécution.
-4. Sur Mac, après installation de l'AU v0.15 dans le dossier Components
+4. Sur Mac, après installation de l'AU v0.16 dans le dossier Components
    et reconnaissance par macOS, sélectionner Audio Unit installé.
    L'utilitaire refuse de qualifier une version différente.
 5. Le rapport JSON est enregistré sur le Bureau. Envoyer ce fichier
@@ -43,3 +43,11 @@ ESSAIS RÉELS COMPLÉMENTAIRES — non automatisés
 La CI ne constitue pas un essai physique. Les binaires de développement
 ne sont pas des installateurs notarisés. Ne pas déclarer Master Approval
 sans résultats mesurés et rapport des essais DAW/instruments réels.
+
+MASTER APPROVAL — dernière étape
+Après les essais réels, ouvrir Master-Approval.html (dans Qualification),
+sélectionner Candidate-manifest.json et renseigner les résultats par format.
+Joindre les rapports JSON physiques VST3 et AU (Mac), et indiquer les
+30 minutes réellement effectuées. Enregistrer un rapport par plateforme
+et transmettre les rapports physiques ainsi que les deux manifestes.
+Aucune commande Terminal. Aucun résultat n'est présumé réussi.

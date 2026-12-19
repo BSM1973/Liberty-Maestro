@@ -1,4 +1,4 @@
-# LIBERTY MAESTRO — v0.15.0
+# LIBERTY MAESTRO — v0.16.0
 Liberty Music Software · Intelligent MIDI Orchestration Studio
 
 Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
@@ -102,6 +102,13 @@ Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
 - Separate binary wrapper host now supports optional accelerated 30-minute processing (three 10-minute simulated phases at 44.1/48/96 kHz); enabled in CI and selectable in the qualification application. Records wall-clock vs simulated seconds, callback timing, MIDI pass-through counts, finite/silent audio and event offsets. No claim of physical real-time endurance or actual DAW latency from this test.
 - Physical DAW, hosted-instrument, device, visual and 30-minute real-time tests remain required for Master Approval.
 
+## Master approval candidate (v0.16)
+- Feature freeze: DSP, orchestration, state formats, UI, scanner and scheduling behavior unchanged; version metadata only in the native sources.
+- Native CI must pass all 15 named CTest suites and the actual VST3 wrapper's 20-case matrix and 30-minute simulated endurance before producing a platform-specific candidate manifest. CTest JUnit and wrapper JSON are preserved. SHA-256 fingerprints of the AU/VST3/Standalone entry-point binaries bind the candidate to its exact commit and CI run. These are not signed installers or complete package signatures.
+- Qualification/Master-Approval.html is a local French report form requiring the candidate manifest, physical wrapper reports, actual DAW/device/visual checks per format, and 30 measured real-time minutes per platform with no crashes, dropouts, or hanging notes. No network and no code entry.
+- tools/master_approval.py evaluate rejects missing or failed physical attestations, inconsistent candidate identity, mismatched versions, and reuse of the exact CI wrapper report. The output is EVIDENCE_COMPLETE_AWAITING_OWNER_APPROVAL, never an automatic commercial release. Evidence consistency validation is not independent proof of human tests.
+- 11 synthetic gate tests exercise successful evidence assembly and rejection paths. No physical results are claimed by these tests. Real tests and explicit owner approval, installers, signing and notarization remain required.
+
 ## Build
 CMake 3.22+, C++17, Xcode or Visual Studio 2022 desktop C++ tools. JUCE is fetched at tag 8.0.6.
 ```sh
@@ -111,5 +118,5 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 For dependency-free engine tests: configure with `-DMAESTRO_BUILD_PLUGIN=OFF`.
 
-## Limits for v0.15
+## Limits for v0.16
 Full notation engraving, instrument-aware transposition, and dedicated classical counterpoint rules remain future stages. Native compile and host testing must be verified by CI and physical tests. No installer or Apple notarization in this stage. JUCE licensing for commercial distribution must be covered by Liberty Music Software.

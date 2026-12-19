@@ -1,6 +1,6 @@
-# Liberty Maestro v0.15 — physical host qualification
+# Liberty Maestro v0.16 — physical host qualification
 
-Status: NOT RUN on physical hosts. Automated core and native processor tests are distinct from these physical tests. Do not mark the product Master Approved until each applicable result is recorded, or the limitation documented.
+Status: NOT RUN on physical hosts. Automated core and native processor tests are distinct from these physical tests. Do not mark the product Master Approved until both physical platforms have passing results and the owner explicitly approves.
 
 The Qualification application in the build artifact probes the actual native wrapper and saves an offline JSON report on the machine running it. Run both the VST3 and registered AU (macOS), then perform the DAW/device/visual checklist. The wrapper report alone is not a physical DAW pass. v0.15 includes accelerated offline endurance; distinguish simulated seconds from wall seconds and from the required 30-minute real DAW/audio-device test.
 
@@ -24,3 +24,8 @@ The Qualification application in the build artifact probes the actual native wra
 8. Endurance: 30 minutes mixed preview, host sync and edit/recall. Record CPU, dropouts, notes remaining, crashes and recovery. No claims of physical qualification until tested.
 
 Record each item with PASS / FAIL / BLOCKED / UNSUPPORTED, notes and evidence. AU/VST3 host MIDI output, drag-and-drop, plugin and notation support depend on the host. A successful build alone is not a real-host pass.
+
+## Master Approval gate (v0.16)
+After CI succeeds, download the candidate artifact for each platform from the same commit and run. The Qualification directory includes Candidate-manifest.json, CI-ctest.xml, CI-wrapper-report.json and Master-Approval.html.
+Run the physical wrapper application (VST3, and AU on macOS) and the actual checklist. Open the HTML form locally, select the candidate manifest, enter actual results and attach the physical wrapper reports. Export one JSON for Mac and one for Windows and send them with the two manifests. No terminal is required for the tester.
+The maintainer can run tools/master_approval.py evaluate with both manifests and both reports; output is blocked until every required check succeeds. A successful evidence check still requires explicit owner approval and does not create a release. Report integrity checks are consistency checks, not independent proof of physical tests.

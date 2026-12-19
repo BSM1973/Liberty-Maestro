@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Liberty Maestro — Validation physique</title>
+<style>
+:root{color-scheme:dark;--bg:#141c27;--panel:#1d2938;--edge:#37465a;--fg:#e9eff7;--muted:#a3b2c4;--accent:#e7ad72}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif}main{max-width:980px;margin:32px auto;padding:0 20px}h1{font-size:26px;color:var(--accent);margin-bottom:8px}h2{font-size:19px;margin-top:0}p{line-height:1.55}.muted{color:var(--muted)}section{background:var(--panel);border:1px solid var(--edge);border-radius:8px;padding:20px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}label{display:block;color:var(--muted);font-size:14px}input,select,textarea,button{font:inherit;margin-top:6px;border:1px solid var(--edge);border-radius:5px;padding:9px;width:100%;background:#121a24;color:var(--fg)}input[type=checkbox]{width:auto;margin:0 8px 0 0}textarea{min-height:72px;resize:vertical}button{background:var(--accent);color:#152030;font-weight:650;cursor:pointer;width:auto;padding:12px 22px}button:disabled{opacity:.45;cursor:default}.format{border-top:1px solid var(--edge);padding-top:16px;margin-top:20px}.format h3{color:var(--accent)}#status{white-space:pre-wrap;color:var(--accent);min-height:22px}small{display:block;margin-top:6px;color:var(--muted)}
+</style></head>
+<body><main><h1>LIBERTY MAESTRO — Validation physique v0.16</h1>
+<p class="muted">Formulaire local, sans transmission réseau. Compléter une fois par plateforme après les essais réels. Le fichier produit est une attestation humaine, pas un certificat automatique de conformité.</p>
+<section><h2>1. Candidat exact</h2><label>Candidate-manifest.json<input id="manifest" type="file" accept=".json,application/json"></label><p id="identity" class="muted">Sélectionner le manifeste dans le dossier Qualification de l'archive.</p></section>
+<form id="form" hidden>
+<section><h2>2. Machine et testeur</h2><div class="grid">
+<label>Testeur<input id="tester" required></label><label>Date<input id="date" type="date" required></label>
+<label>Machine / CPU<input id="machine" required></label><label>OS et version<input id="os" required></label>
+<label>Interface audio<input id="audioDevice" required></label><label>Observations générales<textarea id="notes" required placeholder="Conditions, fréquences et buffers effectivement essayés, limitations…"></textarea></label>
+</div></section>
+<section><h2>3. Matrice des formats — essais réels</h2><p class="muted">Réaliser les opérations dans les hôtes et sur la machine indiqués. MIDI externe uniquement lorsque l'hôte le permet ; noter la limitation. Une absence de test ne vaut jamais réussite.</p><div id="formats"></div></section>
+<section><h2>4. Endurance sur le système audio réel</h2><p class="muted">Minimum 30 minutes réelles, avec écoute, travail musical, lecture et rappels. Ne pas utiliser la durée simulée du rapport hors ligne.</p><div class="grid">
+<label>Minutes mesurées<input id="minutes" type="number" min="0" required></label><label>Crashs<input id="crashes" type="number" min="0" required></label>
+<label>Décrochages / craquements<input id="dropouts" type="number" min="0" required></label><label>Notes bloquées<input id="stuckNotes" type="number" min="0" required></label>
+</div></section>
+<section><h2>5. Rapports du véritable wrapper</h2><p class="muted">Utiliser Liberty Maestro Qualification sur cette machine. Joindre le rapport JSON VST3 et, sous macOS, AU. Ne pas réutiliser CI-wrapper-report.json.</p><div id="reports" class="grid"></div></section>
+<section><label><input id="attested" type="checkbox" required>J'atteste avoir exécuté les essais renseignés sur la machine indiquée, avec les binaires du candidat sélectionné.</label><p class="muted">Les échecs ou tests incomplets bloquent l'approbation. Cette attestation ne publie ni ne signe aucun fichier.</p><button type="submit">Enregistrer mon rapport physique</button><p id="status" role="status"></p></section>
+</form></main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let manifest=null;
+const checks={audio:"Audio réel / préécoute",midi:"MIDI, transport / arrêt / boucles",rack:"Scanner, instrument et mixage",recall:"Sauvegarde / rappel",export:"Exports MIDI / MusicXML",ui:"Interface, menus et taille"};
+const expected={"macos-arm64":["AU","VST3","Standalone"],"windows-x64":["VST3","Standalone"]};
+function element(tag,text){const n=document.createElement(tag);if(text)n.textContent=text;return n}
+function field(parent,label,id,multiline=false){const l=element("label",label),i=element(multiline?"textarea":"input");i.id=id;i.required=true;l.append(i);parent.append(l)}
+function render(){
+ $("formats").replaceChildren();$("reports").replaceChildren();
+ for(const fmt of expected[manifest.platform]){
+  const block=element("div");block.className="format";block.append(element("h3",fmt));const fields=element("div");fields.className="grid";
+  field(fields,"Hôte / logiciel",fmt+"-host");field(fields,"Version de l'hôte",fmt+"-version");field(fields,"Instrument externe et version",fmt+"-instrument");field(fields,"Notes et limitations (dont formats / exports)",fmt+"-notes",true);
+  for(const [key,name] of Object.entries(checks)){
+   const l=element("label",name),s=element("select");s.id=fmt+"-"+key;s.required=true;
+   for(const [v,t] of [["","Non renseigné"],["PASS","Réussi"],["FAIL","Échec"],["BLOCKED","Non testé / bloqué"]]){const o=element("option",t);o.value=v;s.append(o)}l.append(s);fields.append(l);
+  }block.append(fields);$("formats").append(block);
+  if(fmt!=="Standalone"){const l=element("label","Rapport JSON "+fmt),input=element("input");input.type="file";input.accept=".json,application/json";input.id=fmt+"-report";input.required=true;l.append(input);$("reports").append(l)}
+ }
+}
+$("manifest").onchange=async()=>{try{
+ const file=$("manifest").files[0];if(!file)throw Error("Fichier absent");
+ const m=JSON.parse(await file.text());
+ if(m.version!=="0.16.0"||!expected[m.platform]||m.status!=="CI_PASSED_PHYSICAL_PENDING"||!m.candidateId)throw Error("Ce manifeste ne correspond pas au candidat v0.16.");
+ manifest=m;$("identity").textContent=m.platform+" — "+m.version+" — "+m.commit+" — CI "+m.run;render();$("form").hidden=false;
+ }catch(e){manifest=null;$("form").hidden=true;$("identity").textContent=e.message;}};
+$("form").onsubmit=async e=>{e.preventDefault();try{
+ if(!manifest)throw Error("Manifeste absent");
+ const data={schema:1,version:manifest.version,platform:manifest.platform,candidateId:manifest.candidateId,attested:$("attested").checked,formats:[],wrapperReports:{}};
+ for(const k of ["tester","date","machine","os","audioDevice","notes"])data[k]=$(k).value.trim();
+ data.realTimeEndurance={};for(const k of ["minutes","crashes","dropouts","stuckNotes"])data.realTimeEndurance[k]=Number($(k).value);
+ for(const fmt of expected[manifest.platform]){
+  const row={format:fmt,host:$(fmt+"-host").value,hostVersion:$(fmt+"-version").value,instrument:$(fmt+"-instrument").value,notes:$(fmt+"-notes").value,checks:{}};
+  for(const k of Object.keys(checks))row.checks[k]=$(fmt+"-"+k).value;
+  data.formats.push(row);
+  if(fmt!=="Standalone"){const report=JSON.parse(await $(fmt+"-report").files[0].text());if(report.format!==fmt||report.pluginVersion!==manifest.version)throw Error("Rapport incompatible : "+fmt);data.wrapperReports[fmt]=report}
+ }
+ const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=element("a");
+ a.href=url;a.download="Maestro-Physical-"+manifest.platform+"-"+manifest.commit.slice(0,7)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ $("status").textContent="Rapport enregistré. Transmettre ce JSON pour la vérification finale. Les échecs et les données manquantes seront bloquants.";
+ }catch(err){$("status").textContent=err.message}};
+</script></body></html>

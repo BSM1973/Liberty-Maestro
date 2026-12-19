@@ -15,9 +15,11 @@ jobs:
           - os: macos-15
             label: macOS ARM64 — AU / VST3 / Standalone
             arch: -DCMAKE_OSX_ARCHITECTURES=arm64
+            platform: macos-arm64
           - os: windows-2022
             label: Windows x64 — VST3 / Standalone
             arch: -A x64
+            platform: windows-x64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -26,20 +28,26 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel 2
       - name: Core, native host and wrapper qualification tests
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: ctest --test-dir build -C Release --output-on-failure --output-junit "${{ github.workspace }}/build/LibertyMaestro_artefacts/Release/Qualification/CI-ctest.xml"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Package physical qualification fixtures
         run: python tools/generate_qualification_fixtures.py build/LibertyMaestro_artefacts/Release/Qualification
+      - name: Test approval gate
+        run: python tools/test_master_approval.py
+      - name: Create locked candidate manifest
+        run: python tools/master_approval.py candidate --root build/LibertyMaestro_artefacts/Release --platform ${{ matrix.platform }} --commit ${{ github.sha }} --run ${{ github.run_id }}
+      - name: Package physical approval form
+        run: cmake -E copy_if_different docs/Master-Approval.html build/LibertyMaestro_artefacts/Release/Qualification/Master-Approval.html
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maestro-0.15-wrapper-report-${{ matrix.os }}
+          name: Maestro-0.16-wrapper-report-${{ matrix.os }}
           path: build/LibertyMaestro_artefacts/Release/Qualification/CI-wrapper-report.json
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
-          name: Maestro-0.15-${{ matrix.os }}
+          name: Maestro-0.16-${{ matrix.os }}
           path: build/LibertyMaestro_artefacts/Release/
           if-no-files-found: error
