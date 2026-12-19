@@ -16,7 +16,7 @@
 #include <mutex>
 class MaestroProcessor final : public juce::AudioProcessor {
 public:
-    struct Snapshot { maestro::Piece piece; maestro::Analysis analysis; maestro::Arrangement arrangement; maestro::ArticulatedArrangement articulated; maestro::ArticulationSettings articulationSettings; maestro::PerformanceSettings performance; maestro::DawSettings daw; maestro::EditableTracks edits; bool canUndo=false,canRedo=false; maestro::Settings settings; juce::String name; bool french=true; bool professional=true; };
+    struct Snapshot { maestro::Piece piece; maestro::Analysis analysis; maestro::Arrangement arrangement; maestro::ArticulatedArrangement articulated; maestro::ArticulationSettings articulationSettings; maestro::PerformanceSettings performance; maestro::DawSettings daw; maestro::EditableTracks edits; bool canUndo=false,canRedo=false; maestro::Settings settings; juce::String name; bool french=true; bool professional=true; uint64_t revision=0; };
     MaestroProcessor();
     ~MaestroProcessor() override;
     void prepareToPlay(double,int) override;
@@ -38,6 +38,7 @@ public:
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*,int) override;
     Snapshot snapshot() const;
+    uint64_t revision()const noexcept{return publishedRevision.load();}
     bool loadMidi(const juce::File&);
     bool exportMidi(const juce::File&) const;
     bool exportMidi(const juce::File&,maestro::ExportOptions) const;
@@ -59,6 +60,7 @@ public:
 private:
     bool loadBytes(const juce::MemoryBlock&, const juce::String&);
     mutable std::mutex modelMutex;
+    std::atomic<uint64_t> publishedRevision{0};
     void syncEdits(); // modelMutex held
     maestro::MidiEditorDocument document;
     Snapshot model;

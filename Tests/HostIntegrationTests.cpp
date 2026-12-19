@@ -1,0 +1,75 @@
+#include "PluginProcessor.h"
+#include <iostream>
+#include <stdexcept>
+#include <cmath>
+
+namespace {
+void require(bool ok,const char* why){if(!ok)throw std::runtime_error(why);}
+class VirtualPlayhead final:public juce::AudioPlayHead{
+public:
+    PositionInfo info;
+    bool available=true;
+    juce::Optional<PositionInfo> getPosition()const override{
+        if(!available)return {};
+        return info;
+    }
+};
+bool contains(const juce::MidiBuffer& midi,int channel,int pitch,bool on){
+    for(auto e:midi){auto m=e.getMessage();if((on?m.isNoteOn():m.isNoteOff())&&m.getChannel()==channel&&m.getNoteNumber()==pitch)return true;}return false;
+}
+struct TempFiles{
+    juce::File dir=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("Maestro-host-tests","");
+    TempFiles(){require(dir.createDirectory().wasOk(),"temporary directory");}
+    ~TempFiles(){dir.deleteRecursively();}
+};
+}
+int main(){try{
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto p=std::make_unique<MaestroProcessor>();
+    VirtualPlayhead host;p->setPlayHead(&host);
+    auto initial=p->snapshot();require(!initial.piece.notes.empty(),"initial demo");
+    size_t r=0;maestro::Note note{};
+    for(;r<initial.articulated.size();++r){for(auto x:initial.articulated[r].notes)if(x.note.duration>100){note=x.note;break;}if(note.duration>100)break;}
+    require(r<initial.articulated.size(),"generated sustained note");
+    const auto channel=maestro::roles[r].channel;
+    for(double sr:{44100.,48000.,96000.})for(int block:{32,64,256,1024,2048}){
+        p->prepareToPlay(sr,block);
+        host.available=true;host.info.setBpm(120.);host.info.setPpqPosition(double(note.tick)/initial.piece.ppq);host.info.setIsPlaying(true);
+        p->configureDaw({maestro::DawRoute::Midi,0.,true});
+        juce::AudioBuffer<float> audio(2,block);audio.clear();audio.setSample(0,0,.7f);
+        juce::MidiBuffer midi;midi.addEvent(juce::MidiMessage::noteOn(16,99,juce::uint8(82)),0);
+        p->processBlock(audio,midi);
+        require(contains(midi,16,99,true),"live input pass-through");
+        require(contains(midi,channel,note.pitch,true),"generated MIDI in callback");
+        require(audio.getMagnitude(0,block)==0.f,"empty rack is silent");
+        require(p->dawStatus().valid&&p->dawStatus().playing,"host transport available");
+        midi.clear();host.available=false;p->processBlock(audio,midi);
+        require(contains(midi,channel,note.pitch,false),"missing transport releases note");
+        midi.clear();p->processBlock(audio,midi);require(midi.isEmpty(),"no duplicate cleanup");
+        p->releaseResources();require(!p->dawStatus().valid,"released transport status");
+    }
+    p->configureDaw({maestro::DawRoute::Both,3.25,false});p->setFrench(false);
+    require(p->editMidi([&](auto& d){return d.velocity(r,{0},77);}),"edit velocity");
+    require(p->editMidi([&](auto& d){return d.lock(r,true);}),"lock track");
+    p->rack->mix(r,.42f,-.2f,true,false,9);
+    juce::MemoryBlock saved;p->getStateInformation(saved);
+    require(saved.getSize()>0,"session serialization");
+    auto restored=std::make_unique<MaestroProcessor>();const auto revision=restored->revision();
+    restored->setStateInformation(saved.getData(),int(saved.getSize()));auto state=restored->snapshot();
+    require(state.revision==revision+1,"single session publication");
+    require(!state.french&&state.daw.route==maestro::DawRoute::Both&&state.daw.origin==3.25&&!state.daw.chase,"session language and DAW settings");
+    require(state.edits[r].locked&&state.edits[r].notes[0].note.velocity==77,"edited and locked track restoration");
+    auto rack=restored->rack->info()[r];require(rack.mute&&rack.channel==9&&std::abs(rack.gain-.42f)<.001f&&!rack.loaded,"rack settings without auto-load");
+    TempFiles files;auto midiA=files.dir.getChildFile("before.mid"),midiB=files.dir.getChildFile("after.mid"),xml=files.dir.getChildFile("score.musicxml");
+    require(p->exportMidi(midiA)&&restored->exportMidi(midiB),"MIDI exports");
+    juce::MemoryBlock a,b;require(midiA.loadFileAsData(a)&&midiB.loadFileAsData(b)&&a==b,"round-trip export byte parity");
+    juce::FileInputStream input(midiB);juce::MidiFile parsed;require(input.openedOk()&&parsed.readFrom(input)&&parsed.getNumTracks()>1,"JUCE reads MIDI export");
+    require(restored->exportScore(xml,{}),"MusicXML export");auto score=juce::XmlDocument::parse(xml);require(score&&score->hasTagName("score-partwise"),"XML parsing");
+    auto malformed=juce::AudioProcessor::getXmlFromBinary(saved.getData(),int(saved.getSize()));require(bool(malformed),"session XML");
+    auto* edits=malformed->getChildByName("MidiEdits");require(edits!=nullptr,"edit state element");malformed->removeChildElement(edits,true);malformed->createNewChildElement("MidiEdits")->addTextElement("invalid");
+    juce::MemoryBlock broken;juce::AudioProcessor::copyXmlToBinary(*malformed,broken);
+    restored->setStateInformation(broken.getData(),int(broken.getSize()));require(restored->revision()==state.revision&&restored->snapshot().edits[r].locked,"invalid session leaves document untouched");
+    p->setPlayHead(nullptr);
+    std::cout<<"Native processor integration passed: 15 host configurations, MIDI/score exports, session round-trip and rejection.\n";
+    return 0;
+}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

@@ -22,6 +22,7 @@ public:
     bool isPlaying()const;
     void save(juce::XmlElement&);void read(const juce::XmlElement&);
     static bool validatePresetRack(const juce::XmlElement&);
+    static bool validateSessionRack(const juce::XmlElement&);
     void close();
 private:
     struct Slot {

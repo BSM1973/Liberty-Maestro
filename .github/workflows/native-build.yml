@@ -25,10 +25,10 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.arch }}
       - name: Build
         run: cmake --build build --config Release --parallel 2
-      - name: Core tests
+      - name: Core and native host tests
         run: ctest --test-dir build -C Release --output-on-failure
       - uses: actions/upload-artifact@v4
         with:
-          name: Maestro-0.12-${{ matrix.os }}
+          name: Maestro-0.13-${{ matrix.os }}
           path: build/LibertyMaestro_artefacts/Release/
           if-no-files-found: error

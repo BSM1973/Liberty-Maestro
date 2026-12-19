@@ -1,4 +1,4 @@
-# LIBERTY MAESTRO — v0.12.0
+# LIBERTY MAESTRO — v0.13.0
 Liberty Music Software · Intelligent MIDI Orchestration Studio
 
 Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
@@ -81,6 +81,14 @@ Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
 - Responsive geometry verified by 224 automated configurations for host and standalone, with/without inspector. Minimum editor 850 × 600, default 1120 × 700. Actual display scaling, native popups, fullscreen and readability on a physical 13-inch screen remain to be verified.
 - Existing MIDI engines, rack audio rendering, preset format, DAW scheduling and export behavior are unchanged.
 
+## Final integration & host compatibility (v0.13)
+- Session recall parses the source, rack payload and MIDI edit document before changing the current project. Invalid edit/rack payloads leave the current document intact. Valid recall reconstructs the musical model and publishes a single final schedule; older sessions without edit/performance/DAW sections retain the existing defaults for those versions.
+- All seven rack descriptors and mixer values are published together, previous asynchronous load callbacks are cancelled by request token, and restored instruments remain pending manual Restore. No new automatic third-party instantiation.
+- An editor model revision lets an already-open editor refresh after host state restoration; stopped/released transport is no longer displayed as live.
+- Core timing matrix: 105 combinations of five sample rates (44.1, 48, 88.2, 96, 192 kHz), seven buffer sizes (32–2048), three tempos (60/120/180 BPM); compare emitted note counts against the export event schedule and verify sample offsets and final note cleanup.
+- Added JUCE-native processor test (CTest on macOS and Windows): virtual playhead, 15 sample-rate/buffer combinations, MIDI pass-through and generated output, empty-rack audio silence, missing-transport cleanup, session round-trip, edited lock state, rack mix persistence, exact MIDI export parity, MusicXML parsing, invalid edit rejection.
+- Host simulator tests do not establish compatibility of the AU/VST3 wrapper inside real DAWs or the runtime of third-party instruments. See the physical checklist in docs/HostQualification.md.
+
 ## Build
 CMake 3.22+, C++17, Xcode or Visual Studio 2022 desktop C++ tools. JUCE is fetched at tag 8.0.6.
 ```sh
@@ -90,5 +98,5 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 For dependency-free engine tests: configure with `-DMAESTRO_BUILD_PLUGIN=OFF`.
 
-## Limits for v0.12
+## Limits for v0.13
 Full notation engraving, instrument-aware transposition, and dedicated classical counterpoint rules remain future stages. Native compile and host testing must be verified by CI and physical tests. No installer or Apple notarization in this stage. JUCE licensing for commercial distribution must be covered by Liberty Music Software.
