@@ -6,15 +6,20 @@ public:
     ~MaestroEditor() override { chooser.reset(); setLookAndFeel(nullptr); }
     void paint(juce::Graphics&) override;
     void resized() override;
+    void mouseDown(const juce::MouseEvent&) override;
 private:
     void refresh();
     void translate();
     void chooseFile(bool exportFile);
+    void paintAnalysis(juce::Graphics&);
+    juce::String keyLabel(const maestro::KeyEstimate&) const;
+    juce::String chordLabel(const maestro::ChordSpan&) const;
+    bool showingAnalysis=false;
     juce::String tr(const char* fr,const char* en)const;
     MaestroProcessor& processor;
     MaestroProcessor::Snapshot view;
     juce::LookAndFeel_V4 theme;
-    juce::TextButton importButton, demoButton, generateButton, exportButton;
+    juce::TextButton importButton, demoButton, generateButton, exportButton, analysisButton;
     juce::ComboBox language, style;
     juce::Slider intensity,density,variation;
     juce::Label styleLabel,intensityLabel,densityLabel,variationLabel,status;

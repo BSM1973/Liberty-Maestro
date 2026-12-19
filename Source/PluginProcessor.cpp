@@ -47,9 +47,10 @@ bool MaestroProcessor::loadBytes(const juce::MemoryBlock& bytes,const juce::Stri
     std::stable_sort(meters.begin(),meters.end(),[](auto a,auto b){return a.tick<b.tick;});
     for(auto m:meters){if(piece.meters.back().tick==m.tick)piece.meters.back()=m;else piece.meters.push_back(m);}
     if(!maestro::valid(piece)||maestro::barGrid(piece).empty()||maestro::endTick(piece)/piece.ppq>40000)return false;
+    auto analysis=maestro::analyzeMidi(piece);
     std::lock_guard<std::mutex> lock(modelMutex);
     auto arrangement=maestro::generate(piece,model.settings);
-    model.piece=std::move(piece);model.name=name;model.arrangement=std::move(arrangement);original=bytes;metadata=std::move(meta);
+    model.piece=std::move(piece);model.analysis=std::move(analysis);model.name=name;model.arrangement=std::move(arrangement);original=bytes;metadata=std::move(meta);
     return true;
 }
 void MaestroProcessor::regenerate(maestro::Settings s){
