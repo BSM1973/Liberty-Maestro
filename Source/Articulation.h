@@ -17,8 +17,9 @@ struct ArticulationTrack {
     std::vector<ControllerPoint> expression;
     std::vector<KeyswitchEvent> switches;
 };
+using ArticulationOverrides=std::array<std::vector<int>,roles.size()>;
 using ArticulatedArrangement=std::array<ArticulationTrack,roles.size()>;
 const char* articulationName(Articulation,bool french) noexcept;
 bool setKeyswitch(ArticulationSettings&,size_t role,Articulation,int pitch) noexcept;
-ArticulatedArrangement articulate(const Piece&,const Analysis&,const Arrangement&,Settings,const ArticulationSettings&);
+ArticulatedArrangement articulate(const Piece&,const Analysis&,const Arrangement&,Settings,const ArticulationSettings&,const ArticulationOverrides* overrides=nullptr);
 }

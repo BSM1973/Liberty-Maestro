@@ -55,11 +55,16 @@ bool setKeyswitch(ArticulationSettings& s,size_t role,Articulation a,int pitch) 
     if(pitch>=0)for(size_t i=0;i<articulationCount;++i)if(i!=ix&&s.keys[role][i]==pitch)return false;
     s.keys[role][ix]=pitch;return true;
 }
-ArticulatedArrangement articulate(const Piece& p,const Analysis& analysis,const Arrangement& arrangement,Settings s,const ArticulationSettings& cfg){
+ArticulatedArrangement articulate(const Piece& p,const Analysis& analysis,const Arrangement& arrangement,Settings s,const ArticulationSettings& cfg,const ArticulationOverrides* overrides){
     ArticulatedArrangement out{};if(!valid(p))return out;const int end=endTick(p);
     s.intensity=std::clamp(s.intensity,0,100);
     for(size_t role=0;role<roles.size();++role){
-        auto ordered=arrangement[role];std::stable_sort(ordered.begin(),ordered.end(),[](auto a,auto b){return std::tie(a.tick,a.pitch)<std::tie(b.tick,b.pitch);});
+        auto ordered=arrangement[role];std::vector<int> manual;
+        if(overrides&&(*overrides)[role].size()==ordered.size()){
+            std::vector<size_t> order(ordered.size());for(size_t i=0;i<order.size();++i)order[i]=i;
+            std::stable_sort(order.begin(),order.end(),[&](size_t a,size_t b){return std::tie(ordered[a].tick,ordered[a].pitch)<std::tie(ordered[b].tick,ordered[b].pitch);});
+            auto original=ordered;for(size_t i=0;i<order.size();++i){ordered[i]=original[order[i]];manual.push_back((*overrides)[role][order[i]]);}
+        }else std::stable_sort(ordered.begin(),ordered.end(),[](auto a,auto b){return std::tie(a.tick,a.pitch)<std::tie(b.tick,b.pitch);});
         auto& dst=out[role];dst.notes.reserve(ordered.size());
         if(!cfg.enabled){for(auto n:ordered)dst.notes.push_back({n,Articulation::Sustain});continue;}
         auto g=groups(ordered);size_t chord=0,phrase=0;int lastSwitch=-1;std::array<bool,128> musical{};
@@ -76,6 +81,7 @@ ArticulatedArrangement articulate(const Piece& p,const Analysis& analysis,const 
             if(!analysis.chords.empty()){auto c=analysis.chords[chord];if(n.tick>=c.start&&n.tick<c.end&&c.root>=0)tension=c.tension;}
             if(!analysis.phrases.empty()){auto ph=analysis.phrases[phrase];if(n.tick>=ph.start&&n.tick<ph.end&&ph.end>ph.start)position=float(n.tick-ph.start)/float(ph.end-ph.start);}
             auto a=choose(role,g,i,p.ppq,tension,position,s);
+            if(!manual.empty())for(size_t j=n.start;j<n.end;++j)if(manual[j]>=0&&manual[j]<int(articulationCount)){a=Articulation(manual[j]);break;}
             for(size_t j=n.start;j<n.end;++j){auto value=ordered[j];value.duration=shorten(value.duration,gate(a));value.velocity=std::clamp(value.velocity+accent(a),1,127);dst.notes.push_back({value,a});}
             if(sustain>=0&&role!=5){int key=mapNote(a);if(key<0)key=sustain;
                 if(key!=lastSwitch){int t=n.tick;int duration=std::max(1,std::min(p.ppq/32,end-t));if(i+1<g.size())duration=std::min(duration,std::max(1,g[i+1].tick-t));
