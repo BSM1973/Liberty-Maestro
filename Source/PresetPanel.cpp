@@ -38,7 +38,7 @@ void PresetPanel::paintListBoxItem(int row,juce::Graphics& g,int width,int heigh
 }
 juce::String PresetPanel::scopeLabel(uint8_t scope)const{
     juce::StringArray a;if(scope&maestro::PresetOrchestration)a.add(tr("Orchestration","Orchestration"));if(scope&maestro::PresetArticulation)a.add(tr("Articulations","Articulations"));if(scope&maestro::PresetExpression)a.add(tr("Expression","Expression"));if(scope&maestro::PresetKeys)a.add(tr("Mappings","Mappings"));if(scope&maestro::PresetRack)a.add("Rack");
-    return a.joinIntoString(" • ");
+    return a.joinIntoString(juce::String::fromUTF8(" • "));
 }
 void PresetPanel::selectedRowsChanged(int){
     if(updating)return;auto* e=selected();apply.setEnabled(e!=nullptr);favorite.setEnabled(e!=nullptr);save.setEnabled(e&&!e->factory);exportFile.setEnabled(e!=nullptr);

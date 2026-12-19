@@ -25,6 +25,8 @@ struct TempFiles{
 }
 int main(){try{
     juce::ScopedJuceInitialiser_GUI gui;
+    const auto accents=juce::String::fromUTF8("éèàçœ");
+    require(accents.length()==5 && accents[0]==0xe9 && accents[1]==0xe8 && accents[2]==0xe0 && accents[3]==0xe7 && accents[4]==0x153,"French Unicode literal encoding");
     auto p=std::make_unique<MaestroProcessor>();
     VirtualPlayhead host;p->setPlayHead(&host);
     auto initial=p->snapshot();require(!initial.piece.notes.empty(),"initial demo");

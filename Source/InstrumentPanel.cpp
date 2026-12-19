@@ -89,7 +89,7 @@ void InstrumentPanel::paint(juce::Graphics& g){
         auto row=box(layout.rows[i]);auto s=info[i];if(i==selectedRole()){g.setColour(gold.withAlpha(.12f));g.fillRect(row);}g.setColour(line);g.drawHorizontalLine(row.getY(),float(row.getX()),float(row.getRight()));
         auto lamp=row.removeFromLeft(18);g.setColour(s.loaded?juce::Colour(0xff83c8ad):s.pending||s.loading?gold:dim.withAlpha(.35f));g.fillEllipse(float(lamp.getCentreX()-4),float(lamp.getCentreY()-4),8,8);
         g.setColour(s.loaded?juce::Colours::white:dim);g.setFont(juce::FontOptions(12.5f));g.drawFittedText(tr(maestro::roles[i].french,maestro::roles[i].english),row.removeFromLeft(100).reduced(3,0),juce::Justification::centredLeft,1);
-        row.removeFromRight(78);auto mix=row.removeFromRight(160);g.setColour(dim);int pct=int(s.pan*100);auto panText=pct==0?juce::String("C"):juce::String(pct<0?"L ":"R ")+juce::String(std::abs(pct));g.drawFittedText("Ch "+juce::String(s.channel)+" • "+juce::String(int(s.gain*100))+"% • "+panText,mix.reduced(3,0),juce::Justification::centredRight,1);
-        g.setColour(s.loaded?gold:dim);g.drawFittedText(s.name.isEmpty()?tr("Aucun instrument","No instrument"):s.name+(s.pending?"  •  "+tr("À restaurer","Pending"):""),row.reduced(5,0),juce::Justification::centredLeft,1);
+        row.removeFromRight(78);auto mix=row.removeFromRight(160);g.setColour(dim);int pct=int(s.pan*100);auto panText=pct==0?juce::String("C"):juce::String(pct<0?"L ":"R ")+juce::String(std::abs(pct));g.drawFittedText("Ch "+juce::String(s.channel)+juce::String::fromUTF8(" • ")+juce::String(int(s.gain*100))+juce::String::fromUTF8("% • ")+panText,mix.reduced(3,0),juce::Justification::centredRight,1);
+        g.setColour(s.loaded?gold:dim);g.drawFittedText(s.name.isEmpty()?tr("Aucun instrument","No instrument"):s.name+(s.pending?juce::String::fromUTF8("  •  ")+tr("À restaurer","Pending"):""),row.reduced(5,0),juce::Justification::centredLeft,1);
     }
 }

@@ -41,7 +41,7 @@ bool MaestroScannerService::start(const juce::File& f){
     if(busy.exchange(true))return false;
     if(worker.joinable())worker.join();
     if(!helper.existsAsFile()){update("Scanner helper missing / Scanner absent");busy=false;return false;}
-    cancelled=false;worker=std::thread([this,f]{try{scan(f);}catch(...){update("Scan failed / Analyse échouée");}busy=false;});return true;
+    cancelled=false;worker=std::thread([this,f]{try{scan(f);}catch(...){update(juce::String::fromUTF8("Scan failed / Analyse échouée"));}busy=false;});return true;
 }
 bool MaestroScannerService::child(const juce::StringArray& options,const juce::File& result,int timeout){
     juce::StringArray args;args.add(helper.getFullPathName());args.addArray(options);args.add(result.getFullPathName());juce::ChildProcess proc;
@@ -72,5 +72,5 @@ void MaestroScannerService::scan(juce::File specific){
         result.deleteFile();if(success||cancelled)mark.deleteFile();else ++failed;
         if(success)saveCatalogue();
     }
-    update((cancelled?juce::String("Cancelled / Annulé"):juce::String("Scan finished / Terminé"))+" — "+juce::String(int(catalogue().size()))+" instruments, "+juce::String(failed)+" quarantined, "+juce::String(skipped)+" skipped");
+    update((cancelled?juce::String::fromUTF8("Cancelled / Annulé"):juce::String::fromUTF8("Scan finished / Terminé"))+juce::String::fromUTF8(" — ")+juce::String(int(catalogue().size()))+" instruments, "+juce::String(failed)+" quarantined, "+juce::String(skipped)+" skipped");
 }

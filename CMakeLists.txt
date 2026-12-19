@@ -1,8 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
-project(LibertyMaestro VERSION 1.0.0 LANGUAGES C CXX)
+project(LibertyMaestro VERSION 1.0.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+# JUCE strings receive UTF-8 regardless of the Windows ANSI code page.
+if(MSVC)
+  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/utf-8>)
+endif()
 option(MAESTRO_BUILD_PLUGIN "Build JUCE plugin formats" ON)
 add_library(MaestroCore STATIC Source/Orchestration.cpp Source/MidiAnalysis.cpp Source/ProfessionalOrchestration.cpp Source/Articulation.cpp Source/MidiEditor.cpp Source/PreviewSchedule.cpp Source/Performance.cpp Source/DawTransport.cpp Source/ScoreExport.cpp Source/PresetEngine.cpp Source/UiLayout.cpp)
 set_target_properties(MaestroCore PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -65,6 +69,8 @@ if(MAESTRO_BUILD_PLUGIN)
     PLUGIN_MANUFACTURER_CODE Lbms
     PLUGIN_CODE Lmst
     PRODUCT_NAME "LIBERTY MAESTRO"
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Assets/MaestroIcon.png"
+    ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/Assets/MaestroIconSmall.png"
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT TRUE

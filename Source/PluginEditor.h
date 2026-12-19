@@ -14,12 +14,16 @@ public:
     ~MaestroEditor() override { stopTimer(); chooser.reset(); tooltips.reset(); setLookAndFeel(nullptr); }
     void paint(juce::Graphics&) override;
     void resized() override;
+    bool keyPressed(const juce::KeyPress&) override;
+    void parentHierarchyChanged() override;
     void mouseDown(const juce::MouseEvent&) override;
 private:
     void refresh();
     void navigate(int);
     void timerCallback() override;
     void toggleFullScreen();
+    void updateFullScreenButton();
+    juce::ResizableWindow* standaloneWindow() const;
     void translate();
     void chooseFile(bool exportFile);
     void paintAnalysis(juce::Graphics&);
@@ -42,7 +46,8 @@ private:
     juce::TextButton importButton, demoButton, generateButton, exportButton, applyKey, playButton, stopButton, fullScreen;
     std::array<juce::TextButton,9> navigation;
     int activePage=1;
-    bool standalone=false;
+    bool standalone=false, hostExpanded=false;
+    juce::Point<int> savedEditorSize{1120,700};
     maestro::ui::MainLayout layout;
     juce::ToggleButton artEnabled, expressionEnabled;
     juce::ComboBox language, style, engine, mapRole, mapArt;

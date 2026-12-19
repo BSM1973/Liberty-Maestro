@@ -10,9 +10,9 @@ void validate(Rect outer,const std::vector<Rect>& controls){
 }
 int main(){try{
  int cases=0;
- for(int w:{850,900,1024,1120,1280,1440,1920,2560})for(int h:{600,640,700,768,900,1080,1600})for(bool standalone:{false,true})for(bool inspector:{false,true}){
+ for(int w:{850,900,1024,1120,1280,1440,1920,2560,3840})for(int h:{600,640,700,768,900,1080,1600,2160})for(bool standalone:{false,true})for(bool inspector:{false,true}){
   auto m=mainLayout(w,h,inspector,standalone);Rect outer{0,0,w,h};validate(outer,{m.header,m.navigation,m.workspace,m.footer});
-  std::vector<Rect> headers{m.brand,m.source,m.language,m.importMidi,m.demo,m.exportMidi};if(standalone)headers.push_back(m.fullScreen);else check(m.fullScreen.w==0,"plugin fullscreen hidden");validate(m.header,headers);
+  std::vector<Rect> headers{m.brand,m.source,m.language,m.importMidi,m.demo,m.exportMidi};headers.push_back(m.fullScreen);check(m.fullScreen.w>=(standalone?120:85),"fullscreen/enlarge button clipped");validate(m.header,headers);
   validate(m.navigation,{m.tabs.begin(),m.tabs.end()});for(auto t:m.tabs)check(t.w>=78&&t.h>=30,"tab too small");
   validate(m.footer,{m.play,m.stop,m.transport,m.status});
   validate(m.content,{m.title,m.body});check(m.body.h>=350,"workspace too short");

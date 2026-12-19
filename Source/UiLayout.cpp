@@ -9,7 +9,7 @@ Rect right(Rect& r,int w){w=std::clamp(w,0,r.w);Rect b{r.right()-w,r.y,w,r.h};r.
 MainLayout mainLayout(int width,int height,bool showInspector,bool standalone){
     MainLayout l;Rect area=inset({0,0,std::max(0,width),std::max(0,height)},10);
     l.header=top(area,54);auto h=inset(l.header,3);
-    l.fullScreen=standalone?inset(right(h,84),3):Rect{};l.language=inset(right(h,52),3);
+    l.fullScreen=inset(right(h,standalone?130:95),3);l.language=inset(right(h,52),3);
     l.exportMidi=inset(right(h,108),3);l.importMidi=inset(right(h,108),3);l.demo=inset(right(h,66),3);
     l.brand=left(h,std::min(215,h.w));l.source=h;
     top(area,5);l.navigation=top(area,38);auto nav=l.navigation;

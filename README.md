@@ -1,4 +1,4 @@
-# LIBERTY MAESTRO — v1.0.0
+# LIBERTY MAESTRO — v1.0.1
 Liberty Music Software · Intelligent MIDI Orchestration Studio
 
 Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
@@ -126,3 +126,8 @@ For dependency-free engine tests: configure with `-DMAESTRO_BUILD_PLUGIN=OFF`.
 
 ## Limits for v1.0
 Full notation engraving, instrument-aware transposition, and dedicated classical counterpoint rules remain future stages. Native compile and host testing must be verified by CI and physical tests. No installer or Apple notarization in this stage. JUCE licensing for commercial distribution must be covered by Liberty Music Software.
+
+## v1.0.1 — French typography and window controls
+- Explicit UTF-8 for status, separators and rack text; MSVC UTF-8 for all native targets.
+- Standalone full screen and F11, with a restore button. AU/VST3 use host-safe editor enlargement, not native host fullscreen.
+- Native application icon for macOS and Windows. No changes to musical engines or state formats.

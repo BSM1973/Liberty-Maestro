@@ -43,11 +43,11 @@ bool InstrumentRack::load(size_t r,const juce::PluginDescription& description,co
 }
 void InstrumentRack::install(size_t r,unsigned token,std::unique_ptr<juce::AudioPluginInstance> p,juce::String error){
     const juce::SpinLock::ScopedLockType guard(mutex);auto& s=slots[r];if(closing||s.request!=token)return;s.loading=false;
-    if(!p){s.status=error.isNotEmpty()?error:juce::String("Load failed / Échec");return;}
+    if(!p){s.status=error.isNotEmpty()?error:juce::String::fromUTF8("Load failed / Échec");return;}
     if(!configure(*p)){s.status="Unsupported: MIDI instrument, mono/stereo output required";return;}
     if(s.saved.getSize()>0){p->setStateInformation(s.saved.getData(),int(s.saved.getSize()));if(!configure(*p)){s.status="Unsupported saved bus layout";return;}}
     if(prepared){s.scratch.setSize(2,maximumBlock);s.midi.ensureSize(midiReserve);p->setRateAndBufferSizeDetails(sampleRate,maximumBlock);p->prepareToPlay(sampleRate,maximumBlock);}
-    s.plugin=std::shared_ptr<juce::AudioPluginInstance>(std::move(p));s.pending=false;s.status="Ready / Prêt";s.panic=true;++slotRevision;
+    s.plugin=std::shared_ptr<juce::AudioPluginInstance>(std::move(p));s.pending=false;s.status=juce::String::fromUTF8("Ready / Prêt");s.panic=true;++slotRevision;
 }
 bool InstrumentRack::restore(size_t r){juce::PluginDescription d;juce::MemoryBlock state;{const juce::SpinLock::ScopedLockType guard(mutex);if(r>=slots.size()||!slots[r].pending||slots[r].loading)return false;d=slots[r].description;state=slots[r].saved;}return load(r,d,state);}
 void InstrumentRack::unload(size_t r){
@@ -116,7 +116,7 @@ void InstrumentRack::read(const juce::XmlElement& root){
     if(auto* rack=root.getChildByName("InstrumentRack"))for(auto* e=rack->getFirstChildElement();e;e=e->getNextElement()){
         int r=e->getIntAttribute("role",-1);if(r<0||r>=int(next.size()))continue;
         auto& s=next[size_t(r)];auto gain=e->getDoubleAttribute("gain",.75),pan=e->getDoubleAttribute("pan");s.gain=std::isfinite(gain)?float(std::clamp(gain,0.,1.)):.75f;s.pan=std::isfinite(pan)?float(std::clamp(pan,-1.,1.)):0.f;s.mute=e->getBoolAttribute("mute");s.solo=e->getBoolAttribute("solo");s.channel=std::clamp(e->getIntAttribute("channel",1),1,16);
-        auto* desc=e->getChildByName("PLUGIN");juce::PluginDescription d;if(!desc||!d.loadFromXml(*desc)||!supported(d))continue;s.description=d;s.pending=true;s.status=e->getBoolAttribute("stateOmitted")?"State too large / État trop volumineux":"Restore required / Restaurer";
+        auto* desc=e->getChildByName("PLUGIN");juce::PluginDescription d;if(!desc||!d.loadFromXml(*desc)||!supported(d))continue;s.description=d;s.pending=true;s.status=e->getBoolAttribute("stateOmitted")?juce::String::fromUTF8("State too large / État trop volumineux"):"Restore required / Restaurer";
         if(auto* state=e->getChildByName("State")){auto encoded=state->getAllSubText();if(encoded.length()>12*1024*1024||!s.state.fromBase64Encoding(encoded)||s.state.getSize()>maxState)s.state.reset();}
     }
     // Cancel callbacks from the old rack and publish all seven slots together.

@@ -10,7 +10,7 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 TESTS = {
     "MaestroCoreTests", "MaestroAnalysisTests", "MaestroProfessionalTests",
     "MaestroArticulationTests", "MaestroMidiEditorTests", "MaestroPreviewTests",
