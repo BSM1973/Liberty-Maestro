@@ -84,16 +84,36 @@ bool InstrumentRack::render(juce::AudioBuffer<float>& audio,const juce::MidiBuff
 }
 void InstrumentRack::save(juce::XmlElement& root){
     const juce::SpinLock::ScopedLockType guard(mutex);
-    auto* rack=root.createNewChildElement("InstrumentRack");for(size_t i=0;i<slots.size();++i){auto& s=slots[i];if(!supported(s.description))continue;
-        auto* e=rack->createNewChildElement("Slot");e->setAttribute("role",int(i));e->setAttribute("gain",double(s.gain));e->setAttribute("pan",double(s.pan));e->setAttribute("mute",s.mute);e->setAttribute("solo",s.solo);e->setAttribute("channel",s.channel);e->addChildElement(s.description.createXml().release());
+    auto* rack=root.createNewChildElement("InstrumentRack");for(size_t i=0;i<slots.size();++i){auto& s=slots[i];
+        auto* e=rack->createNewChildElement("Slot");e->setAttribute("role",int(i));e->setAttribute("gain",double(s.gain));e->setAttribute("pan",double(s.pan));e->setAttribute("mute",s.mute);e->setAttribute("solo",s.solo);e->setAttribute("channel",s.channel);
+        if(!supported(s.description))continue;
+        e->addChildElement(s.description.createXml().release());
         juce::MemoryBlock state=s.saved;if(s.plugin)s.plugin->getStateInformation(state);if(state.getSize()<=maxState)e->createNewChildElement("State")->addTextElement(state.toBase64Encoding());else e->setAttribute("stateOmitted",true);
     }
 }
+bool InstrumentRack::validatePresetRack(const juce::XmlElement& rack){
+    if(!rack.hasTagName("InstrumentRack"))return false;
+    std::array<bool,maestro::roles.size()> seen{};
+    for(auto* e=rack.getFirstChildElement();e;e=e->getNextElement()){
+        int r=e->getIntAttribute("role",-1);if(!e->hasTagName("Slot")||r<0||r>=int(seen.size())||seen[size_t(r)])return false;seen[size_t(r)]=true;
+        double gain=e->getDoubleAttribute("gain",-1),pan=e->getDoubleAttribute("pan",2);int channel=e->getIntAttribute("channel",0);
+        if(!std::isfinite(gain)||gain<0||gain>1||!std::isfinite(pan)||pan<-1||pan>1||channel<1||channel>16||e->getBoolAttribute("stateOmitted"))return false;
+        int descriptions=0,states=0;for(auto* child=e->getFirstChildElement();child;child=child->getNextElement()){
+            if(child->hasTagName("PLUGIN")){juce::PluginDescription d;if(++descriptions>1||!d.loadFromXml(*child)||!supported(d))return false;}
+            else if(child->hasTagName("State")){if(++states>1)return false;auto encoded=child->getAllSubText();if(encoded.length()>12*1024*1024)return false;juce::MemoryBlock state;if(encoded.isNotEmpty()&&(!state.fromBase64Encoding(encoded)||state.getSize()>maxState))return false;}
+            else return false;
+        }if(states&&!descriptions)return false;
+    }
+    return std::all_of(seen.begin(),seen.end(),[](bool v){return v;});
+}
 void InstrumentRack::read(const juce::XmlElement& root){
-    for(size_t i=0;i<slots.size();++i)unload(i);auto* rack=root.getChildByName("InstrumentRack");if(!rack)return;
-    const juce::SpinLock::ScopedLockType guard(mutex);for(auto* e=rack->getFirstChildElement();e;e=e->getNextElement()){int r=e->getIntAttribute("role",-1);if(r<0||r>=int(slots.size()))continue;
-        auto* desc=e->getChildByName("PLUGIN");juce::PluginDescription d;if(!desc||!d.loadFromXml(*desc)||!supported(d))continue;auto& s=slots[size_t(r)];s.description=d;s.pending=true;s.status=e->getBoolAttribute("stateOmitted")?"State too large / État trop volumineux":"Restore required / Restaurer";
-        auto gain=e->getDoubleAttribute("gain",.75),pan=e->getDoubleAttribute("pan");s.gain=std::isfinite(gain)?float(std::clamp(gain,0.,1.)):.75f;s.pan=std::isfinite(pan)?float(std::clamp(pan,-1.,1.)):0.f;s.mute=e->getBoolAttribute("mute");s.solo=e->getBoolAttribute("solo");s.channel=std::clamp(e->getIntAttribute("channel",1),1,16);
-        if(auto* state=e->getChildByName("State")){if(!s.saved.fromBase64Encoding(state->getAllSubText())||s.saved.getSize()>maxState)s.saved.reset();}
+    for(size_t i=0;i<slots.size();++i)unload(i);auto* rack=root.getChildByName("InstrumentRack");
+    const juce::SpinLock::ScopedLockType guard(mutex);
+    for(auto& s:slots){s.gain=.75f;s.pan=0.f;s.mute=false;s.solo=false;s.channel=1;}
+    if(!rack)return;
+    for(auto* e=rack->getFirstChildElement();e;e=e->getNextElement()){int r=e->getIntAttribute("role",-1);if(r<0||r>=int(slots.size()))continue;
+        auto& s=slots[size_t(r)];auto gain=e->getDoubleAttribute("gain",.75),pan=e->getDoubleAttribute("pan");s.gain=std::isfinite(gain)?float(std::clamp(gain,0.,1.)):.75f;s.pan=std::isfinite(pan)?float(std::clamp(pan,-1.,1.)):0.f;s.mute=e->getBoolAttribute("mute");s.solo=e->getBoolAttribute("solo");s.channel=std::clamp(e->getIntAttribute("channel",1),1,16);
+        auto* desc=e->getChildByName("PLUGIN");juce::PluginDescription d;if(!desc||!d.loadFromXml(*desc)||!supported(d))continue;s.description=d;s.pending=true;s.status=e->getBoolAttribute("stateOmitted")?"State too large / État trop volumineux":"Restore required / Restaurer";
+        if(auto* state=e->getChildByName("State")){auto encoded=state->getAllSubText();if(encoded.length()>12*1024*1024||!s.saved.fromBase64Encoding(encoded)||s.saved.getSize()>maxState)s.saved.reset();}
     }
 }

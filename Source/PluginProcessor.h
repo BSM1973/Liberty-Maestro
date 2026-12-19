@@ -8,6 +8,7 @@
 #include "Performance.h"
 #include "DawTransport.h"
 #include "ScoreExport.h"
+#include "PresetEngine.h"
 #include <atomic>
 #include "InstrumentRack.h"
 #include "PluginScanner.h"
@@ -48,6 +49,8 @@ public:
     void configurePerformance(const maestro::PerformanceSettings&);
     bool editMidi(const std::function<bool(maestro::MidiEditorDocument&)>&);
     bool startPreview();
+    maestro::PresetConfig capturePreset()const;
+    bool applyPreset(const maestro::PresetConfig&,bool regenerateUnlocked);
     void configureDaw(maestro::DawSettings);
     struct DawStatus {bool valid,playing,looping,overflow;double ppq,bpm;};
     DawStatus dawStatus()const noexcept;

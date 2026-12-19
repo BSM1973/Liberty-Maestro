@@ -90,6 +90,19 @@ void MaestroProcessor::regenerate(maestro::Settings s,bool professional){
     model.settings=s;model.professional=professional;model.arrangement=professional?maestro::generateProfessional(model.piece,model.analysis,s):maestro::generate(model.piece,s);
     document.reset(model.arrangement,maestro::endTick(model.piece),true);syncEdits();
 }
+maestro::PresetConfig MaestroProcessor::capturePreset()const{
+    std::lock_guard<std::mutex> lock(modelMutex);
+    maestro::PresetConfig p;p.settings=model.settings;p.professional=model.professional;p.articulation=model.articulationSettings;p.performance=model.performance;return p;
+}
+bool MaestroProcessor::applyPreset(const maestro::PresetConfig& p,bool regenerateUnlocked){
+    if(!maestro::validPreset(p))return false;
+    std::lock_guard<std::mutex> lock(modelMutex);
+    maestro::PresetConfig merged;merged.settings=model.settings;merged.professional=model.professional;merged.articulation=model.articulationSettings;merged.performance=model.performance;
+    maestro::mergePreset(merged,p);model.settings=merged.settings;model.professional=merged.professional;model.articulationSettings=merged.articulation;model.performance=merged.performance;
+    if((p.scope&maestro::PresetOrchestration)&&regenerateUnlocked){auto arrangement=model.professional?maestro::generateProfessional(model.piece,model.analysis,model.settings):maestro::generate(model.piece,model.settings);document.reset(arrangement,maestro::endTick(model.piece),true);}
+    if(p.scope&maestro::presetMusical)syncEdits();
+    return true;
+}
 void MaestroProcessor::configureArticulations(const maestro::ArticulationSettings& settings){
     std::lock_guard<std::mutex> lock(modelMutex);
     model.articulationSettings=settings;syncEdits();

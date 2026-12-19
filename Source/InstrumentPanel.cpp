@@ -48,7 +48,8 @@ void InstrumentPanel::updateSlot(){
 void InstrumentPanel::timerCallback(){
     bool busy=processor.scanner.isBusy();scan.setEnabled(!busy);add.setEnabled(!busy);retry.setEnabled(!busy);stopScan.setEnabled(busy);
     if(hadScan&&!busy)updateCatalog();hadScan=busy;auto text=processor.scanner.status();if(text.isNotEmpty())status.setText(text,juce::dontSendNotification);
-    if(!isVisible())return;for(size_t r=0;r<windows.size();++r)if(windows[r]&&windows[r]->plugin!=processor.rack->instance(r))windows[r].reset();
+    for(size_t r=0;r<windows.size();++r)if(windows[r]&&windows[r]->plugin!=processor.rack->instance(r))windows[r].reset();
+    if(!isVisible())return;
     updateSlot();play.setEnabled(!processor.rack->isPlaying());stop.setEnabled(processor.rack->isPlaying());repaint();
 }
 void InstrumentPanel::resized(){

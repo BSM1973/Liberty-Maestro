@@ -21,6 +21,7 @@ public:
     bool begin(maestro::PreviewSchedule,double);void stop();
     bool isPlaying()const;
     void save(juce::XmlElement&);void read(const juce::XmlElement&);
+    static bool validatePresetRack(const juce::XmlElement&);
     void close();
 private:
     struct Slot {

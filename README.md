@@ -1,4 +1,4 @@
-# LIBERTY MAESTRO — v0.10.0
+# LIBERTY MAESTRO — v0.11.0
 Liberty Music Software · Intelligent MIDI Orchestration Studio
 
 Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
@@ -66,6 +66,13 @@ Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
 - Preliminary MusicXML 4.0 export uses edited score rather than performed gates/micro-timing, part names, exact tick divisions, metre, tempo, chord groups, voices, rests and ties across measure boundaries. Durations are not automatically engraved/quantized into conventional glyphs; percussion is pitched, no instrument-specific transposition or performance CC/keyswitches. Maximum 128 voices per part and 64 MiB XML output; excessive cases return an export error. Verify in notation software and host physical tests.
 - All existing orchestration, Piano Roll, articulation, hosting and DAW sync features remain available.
 
+## Professional orchestral presets and templates (v0.11)
+- 17 deterministic factory parameter templates across Cinematic (4), Chamber (3), Epic (3), Hybrid (3), and Articulation/Expression (4). These are parameter presets, not sampled sound libraries or prewritten musical compositions. Factory templates do not overwrite existing custom keyswitch maps or hosted instruments.
+- Presets browser with category/search/favorites, factory and user entries, Save / Save As, import/export portable .maestropreset files. Four save scopes: musical settings, articulation/expression/mappings, rack only, or full configuration. Up to 512 library files. User library and favorites are local to the OS account; no cloud sync.
+- Applying a preset leaves source MIDI, manual Piano Roll notes and DAW sync settings unchanged by default. Opt-in Regenerate unlocked tracks invokes the existing generator and clears edit undo history, retaining locked tracks. A separate rack recall switch explicitly replaces the rack.
+- Rack snapshots retain each slot's instrument descriptor, state (maximum 8 MiB each), gain/pan/mute/solo and MIDI channel, including empty slots. Preset save fails rather than silently dropping oversized hosted state. Rack recalls leave instruments pending manual Restore; no third-party code auto-loaded. Libraries and plugin binaries are not embedded.
+- Strict versioned binary parameter codec inside a bounded XML envelope; reject invalid scopes, duplicate or unsafe keyswitches, malformed values, invalid rack slots, oversize files and DTD/entity declarations before application. Atomic file replacement via JUCE. Independent tests cover codec and presets/locked edits; real native file-dialog and hosted instrument restoration still require physical testing.
+
 ## Build
 CMake 3.22+, C++17, Xcode or Visual Studio 2022 desktop C++ tools. JUCE is fetched at tag 8.0.6.
 ```sh
@@ -75,5 +82,5 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 For dependency-free engine tests: configure with `-DMAESTRO_BUILD_PLUGIN=OFF`.
 
-## Limits for v0.10
+## Limits for v0.11
 Full notation engraving, instrument-aware transposition, and dedicated classical counterpoint rules remain future stages. Native compile and host testing must be verified by CI and physical tests. No installer or Apple notarization in this stage. JUCE licensing for commercial distribution must be covered by Liberty Music Software.
