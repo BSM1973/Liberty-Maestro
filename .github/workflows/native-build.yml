@@ -1,0 +1,34 @@
+name: Native build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    name: ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            label: macOS ARM64 — AU / VST3 / Standalone
+            arch: -DCMAKE_OSX_ARCHITECTURES=arm64
+          - os: windows-2022
+            label: Windows x64 — VST3 / Standalone
+            arch: -A x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.arch }}
+      - name: Build
+        run: cmake --build build --config Release --parallel 2
+      - name: Core tests
+        run: ctest --test-dir build -C Release --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Maestro-0.2-${{ matrix.os }}
+          path: build/LibertyMaestro_artefacts/Release/
+          if-no-files-found: error

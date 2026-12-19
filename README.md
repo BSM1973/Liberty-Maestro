@@ -1,4 +1,24 @@
-# LIBERTY MAESTRO
-Liberty Music Software — Intelligent MIDI Orchestration Studio.
+# LIBERTY MAESTRO — v0.2.0
+Liberty Music Software · Intelligent MIDI Orchestration Studio
 
-Development on `main`.
+Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
+
+## Included
+- Portable, deterministic C++ orchestration engine with seven roles, four styles and three controls.
+- Native resizable FR/EN editor and MIDI score visualization.
+- Standard MIDI File 0/1 PPQ import; multitrack format 1 export, preserving tempo and meter meta events.
+- Original MIDI stored in the host session with controls and language; source is never rewritten by orchestration.
+- Real-time callback has no model lock or allocation: silent audio output and incoming MIDI pass-through.
+- Native CI for macOS ARM64 (AU/VST3/Standalone) and Windows x64 (VST3/Standalone).
+
+## Build
+CMake 3.22+, C++17, Xcode or Visual Studio 2022 desktop C++ tools. JUCE is fetched at tag 8.0.6.
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+For dependency-free engine tests: configure with `-DMAESTRO_BUILD_PLUGIN=OFF`.
+
+## Limits for v0.2
+The native audio preview, generated MIDI playback to the DAW, mute/solo, external plug-in hosting, advanced harmonic analysis, and articulations are future stages. Native compile and host testing must be verified by CI and physical tests. No installer or Apple notarization in this stage. JUCE licensing for commercial distribution must be covered by Liberty Music Software.

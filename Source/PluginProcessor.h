@@ -1,0 +1,40 @@
+#pragma once
+#include <juce_audio_utils/juce_audio_utils.h>
+#include "Orchestration.h"
+#include <mutex>
+class MaestroProcessor final : public juce::AudioProcessor {
+public:
+    struct Snapshot { maestro::Piece piece; maestro::Arrangement arrangement; maestro::Settings settings; juce::String name; bool french=true; };
+    MaestroProcessor();
+    void prepareToPlay(double,int) override {}
+    void releaseResources() override {}
+    void processBlock(juce::AudioBuffer<float>&,juce::MidiBuffer&) override;
+    bool isBusesLayoutSupported(const BusesLayout&) const override;
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+    const juce::String getName() const override { return "LIBERTY MAESTRO"; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return true; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 0; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return "Default"; }
+    void changeProgramName(int,const juce::String&) override {}
+    void getStateInformation(juce::MemoryBlock&) override;
+    void setStateInformation(const void*,int) override;
+    Snapshot snapshot() const;
+    bool loadMidi(const juce::File&);
+    bool exportMidi(const juce::File&) const;
+    void loadDemo();
+    void regenerate(maestro::Settings);
+    void setFrench(bool);
+private:
+    bool loadBytes(const juce::MemoryBlock&, const juce::String&);
+    mutable std::mutex modelMutex;
+    Snapshot model;
+    juce::MemoryBlock original;
+    juce::MidiMessageSequence metadata;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MaestroProcessor)
+};
