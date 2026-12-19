@@ -1,4 +1,4 @@
-# LIBERTY MAESTRO — v0.8.0
+# LIBERTY MAESTRO — v0.9.0
 Liberty Music Software · Intelligent MIDI Orchestration Studio
 
 Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
@@ -52,6 +52,13 @@ Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
 - Expression page provides per-family controls and rendered CC1/CC11 overview. Apply commits changes; Reset restores defaults. Saved sessions include profile/seed and each family's settings; legacy sessions without Performance retain their prior rendition.
 - This is rule-based performance rendering, not automatic library-specific dynamic mapping or a physically qualified musician performance. Micro-timing is measured in MIDI ticks relative to PPQ; actual milliseconds vary with tempo.
 
+## Professional DAW integration (v0.9)
+- DAW page: Off/free preview (default), internal rack, external MIDI, or both. PPQ origin can be entered or captured at the current DAW position. Host tempo/PPQ, play/stop and reported loop boundaries drive the scheduler; imported MIDI tempo is used only for free preview/export.
+- Shared musical event schedule preserves expression, articulation keyswitches and CC editing. Fixed external MIDI channels: strings 1, brass 2, winds 3, choir 4, bass 5, percussion 10, hybrid 6. Internal rack uses each slot's configured channel; original incoming MIDI remains pass-through.
+- Optional chase on playback start, seek, loop, and updated arrangements restores the latest keyswitch, controller values and notes still held at the seek point; generated note-offs and sustain release on stops/route changes/end. Chase is a retrigger, not a reconstruction of sample playback phase. In-block loops use the reported loop start/end and assume constant tempo within a block.
+- The scheduler uses prebuilt tick/interval indexes with fixed-capacity event batches, bounded loop processing and overflow cleanup; rack locking is nonblocking. Host-owned MIDI buffers and third-party audio plugins may still allocate or block. Settings persist; legacy sessions open with synchronization off.
+- MIDI output is a multichannel stream, not automatic creation of seven DAW tracks. Plugin formats and DAWs differ in exposing generated MIDI; verify routing and host transport in the target DAW. Use dedicated destination channels to avoid collisions with live incoming notes. Standalone without host PPQ/tempo should use free preview. No physical DAW tests are claimed.
+
 ## Build
 CMake 3.22+, C++17, Xcode or Visual Studio 2022 desktop C++ tools. JUCE is fetched at tag 8.0.6.
 ```sh
@@ -61,5 +68,5 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 For dependency-free engine tests: configure with `-DMAESTRO_BUILD_PLUGIN=OFF`.
 
-## Limits for v0.8
-Generated MIDI playback synchronized to the DAW, advanced score notation and dedicated classical counterpoint rules are future stages. Native compile and host testing must be verified by CI and physical tests. No installer or Apple notarization in this stage. JUCE licensing for commercial distribution must be covered by Liberty Music Software.
+## Limits for v0.9
+Advanced score notation, drag-and-drop MIDI clips and dedicated classical counterpoint rules are future stages. Native compile and host testing must be verified by CI and physical tests. No installer or Apple notarization in this stage. JUCE licensing for commercial distribution must be covered by Liberty Music Software.

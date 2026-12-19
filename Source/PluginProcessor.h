@@ -6,13 +6,15 @@
 #include "Articulation.h"
 #include "MidiEditor.h"
 #include "Performance.h"
+#include "DawTransport.h"
+#include <atomic>
 #include "InstrumentRack.h"
 #include "PluginScanner.h"
 #include <functional>
 #include <mutex>
 class MaestroProcessor final : public juce::AudioProcessor {
 public:
-    struct Snapshot { maestro::Piece piece; maestro::Analysis analysis; maestro::Arrangement arrangement; maestro::ArticulatedArrangement articulated; maestro::ArticulationSettings articulationSettings; maestro::PerformanceSettings performance; maestro::EditableTracks edits; bool canUndo=false,canRedo=false; maestro::Settings settings; juce::String name; bool french=true; bool professional=true; };
+    struct Snapshot { maestro::Piece piece; maestro::Analysis analysis; maestro::Arrangement arrangement; maestro::ArticulatedArrangement articulated; maestro::ArticulationSettings articulationSettings; maestro::PerformanceSettings performance; maestro::DawSettings daw; maestro::EditableTracks edits; bool canUndo=false,canRedo=false; maestro::Settings settings; juce::String name; bool french=true; bool professional=true; };
     MaestroProcessor();
     ~MaestroProcessor() override;
     void prepareToPlay(double,int) override;
@@ -43,6 +45,9 @@ public:
     void configurePerformance(const maestro::PerformanceSettings&);
     bool editMidi(const std::function<bool(maestro::MidiEditorDocument&)>&);
     bool startPreview();
+    void configureDaw(maestro::DawSettings);
+    struct DawStatus {bool valid,playing,looping,overflow;double ppq,bpm;};
+    DawStatus dawStatus()const noexcept;
     std::shared_ptr<InstrumentRack> rack=std::make_shared<InstrumentRack>();
     MaestroScannerService scanner;
 private:
@@ -53,5 +58,15 @@ private:
     Snapshot model;
     juce::MemoryBlock original;
     juce::MidiMessageSequence metadata;
+    juce::SpinLock dawMutex;
+    maestro::DawSchedule dawSchedule;
+    maestro::DawSettings dawConfig;
+    uint64_t dawRevision=0,previousRackRevision=0;
+    maestro::DawTransport dawEngine;
+    maestro::DawBatch dawBatch;
+    maestro::DawRoute appliedRoute=maestro::DawRoute::Off;
+    double dawSampleRate=44100.;
+    std::atomic<bool> hostValid{false},hostPlaying{false},hostLooping{false},hostOverflow{false};
+    std::atomic<double> hostPpq{0.},hostBpm{120.};
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MaestroProcessor)
 };

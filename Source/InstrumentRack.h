@@ -1,20 +1,23 @@
 #pragma once
 #include "PreviewSchedule.h"
+#include "DawTransport.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <memory>
+#include <atomic>
 class InstrumentRack final : public std::enable_shared_from_this<InstrumentRack> {
 public:
     struct SlotInfo {juce::String name,status;bool loaded=false,loading=false,pending=false,mute=false,solo=false;float gain=.75f,pan=0;int channel=1;};
     using Infos=std::array<SlotInfo,maestro::roles.size()>;
     InstrumentRack();~InstrumentRack();
     void prepare(double,int);void release();
-    void render(juce::AudioBuffer<float>&,const juce::MidiBuffer&);
+    bool render(juce::AudioBuffer<float>&,const juce::MidiBuffer&,const maestro::DawBatch* synced=nullptr);
     bool load(size_t,const juce::PluginDescription&,const juce::MemoryBlock& state={});
     bool restore(size_t);void unload(size_t);
     void mix(size_t,float,float,bool,bool,int);void audition(size_t);
     Infos info()const;
     std::shared_ptr<juce::AudioPluginInstance> instance(size_t)const;
     double rate()const;
+    uint64_t syncRevision()const noexcept{return slotRevision.load(std::memory_order_relaxed);}
     bool begin(maestro::PreviewSchedule,double);void stop();
     bool isPlaying()const;
     void save(juce::XmlElement&);void read(const juce::XmlElement&);
@@ -41,5 +44,7 @@ private:
     double sampleRate=44100;int maximumBlock=512;
     int64_t playSample=0;
     size_t selected=0;
+    std::atomic<bool> missedBlock{false};
+    std::atomic<uint64_t> slotRevision{0};
     bool playing=false,prepared=false,closing=false;
 };

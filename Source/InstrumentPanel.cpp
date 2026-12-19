@@ -19,7 +19,7 @@ InstrumentPanel::InstrumentPanel(MaestroProcessor& p):processor(p){
     restore.onClick=[this]{windows[selectedRole()].reset();processor.rack->restore(selectedRole());updateSlot();};
     open.onClick=[this]{auto r=selectedRole();if(windows[r]){windows[r]->setVisible(true);windows[r]->toFront(true);return;}auto instance=processor.rack->instance(r);if(instance&&instance->hasEditor())if(auto* e=instance->createEditorIfNeeded())windows[r]=std::make_unique<HostedWindow>(instance,e);};
     remove.onClick=[this]{auto r=selectedRole();windows[r].reset();processor.rack->unload(r);updateSlot();};
-    play.onClick=[this]{if(!processor.startPreview())slotStatus.setText(tr("Charger au moins un instrument","Load at least one instrument"),juce::dontSendNotification);};stop.onClick=[this]{processor.rack->stop();};
+    play.onClick=[this]{if(!processor.startPreview())slotStatus.setText(tr("Préécoute : charger un instrument et désactiver la synchro DAW","Preview: load an instrument and disable DAW sync"),juce::dontSendNotification);};stop.onClick=[this]{processor.rack->stop();};
     gain.onValueChange=[this]{applyMix();};pan.onValueChange=[this]{applyMix();};mute.onClick=[this]{applyMix();};solo.onClick=[this]{applyMix();};channel.onChange=[this]{applyMix();};
     translate();updateCatalog();updateSlot();startTimerHz(3);
 }

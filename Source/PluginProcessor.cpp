@@ -15,13 +15,41 @@ void createSourceMidi(const maestro::Piece& piece,juce::MemoryBlock& bytes){
 }
 MaestroProcessor::MaestroProcessor():AudioProcessor(BusesProperties().withOutput("Output",juce::AudioChannelSet::stereo(),true)){loadDemo();}
 MaestroProcessor::~MaestroProcessor(){rack->close();}
-void MaestroProcessor::prepareToPlay(double sr,int n){rack->prepare(sr,n);}
+void MaestroProcessor::prepareToPlay(double sr,int n){dawSampleRate=sr;dawEngine.reset();appliedRoute=maestro::DawRoute::Off;rack->prepare(sr,n);}
 void MaestroProcessor::releaseResources(){rack->release();}
 bool MaestroProcessor::isBusesLayoutSupported(const BusesLayout& l)const{return l.getMainOutputChannelSet()==juce::AudioChannelSet::stereo()||l.getMainOutputChannelSet()==juce::AudioChannelSet::mono();}
 void MaestroProcessor::processBlock(juce::AudioBuffer<float>& audio,juce::MidiBuffer& midi){
     juce::ScopedNoDenormals noDenormals;
-    // The rack uses a non-blocking lock and preallocated host buffers. Incoming MIDI remains available to the DAW.
-    rack->render(audio,midi);
+    if(audio.getNumSamples()<=0)return;
+    maestro::HostBlock h;h.samples=audio.getNumSamples();h.sampleRate=dawSampleRate;
+    if(auto* playhead=getPlayHead())if(auto pos=playhead->getPosition()){
+        auto ppq=pos->getPpqPosition(),bpm=pos->getBpm();h.valid=bool(ppq)&&bool(bpm);
+        if(h.valid){h.ppq=*ppq;h.bpm=*bpm;h.valid=std::isfinite(h.ppq)&&std::isfinite(h.bpm)&&h.bpm>=1.&&h.bpm<=1000.&&std::abs(h.ppq)<=1e8;}
+        h.playing=pos->getIsPlaying();if(auto loop=pos->getLoopPoints()){h.looping=pos->getIsLooping();h.loopStart=loop->ppqStart;h.loopEnd=loop->ppqEnd;}
+    }
+    hostPpq.store(h.ppq,std::memory_order_relaxed);hostBpm.store(h.bpm,std::memory_order_relaxed);
+    hostValid.store(h.valid,std::memory_order_relaxed);hostPlaying.store(h.playing,std::memory_order_relaxed);hostLooping.store(h.looping,std::memory_order_relaxed);
+    const auto rackRevision=rack->syncRevision();
+    if(rackRevision!=previousRackRevision&&(appliedRoute==maestro::DawRoute::Rack||appliedRoute==maestro::DawRoute::Both))dawEngine.invalidate();
+    previousRackRevision=rackRevision;
+    auto destination=appliedRoute;
+    {
+        const juce::SpinLock::ScopedTryLockType guard(dawMutex);
+        if(!guard.isLocked()){dawEngine.flush(dawBatch);}
+        else if(dawConfig.route!=appliedRoute){
+            // Cleanup is delivered to the previous destination, not the newly selected one.
+            dawEngine.flush(dawBatch);destination=appliedRoute;appliedRoute=dawConfig.route;
+            if(destination==maestro::DawRoute::Off){destination=appliedRoute;dawEngine.render(dawSchedule,dawConfig,h,dawRevision,dawBatch);}
+        }else dawEngine.render(dawSchedule,dawConfig,h,dawRevision,dawBatch);
+    }
+    const bool internal=destination==maestro::DawRoute::Rack||destination==maestro::DawRoute::Both;
+    const bool external=destination==maestro::DawRoute::Midi||destination==maestro::DawRoute::Both;
+    if(!rack->render(audio,midi,internal&&h.samples>0?&dawBatch:nullptr)&&internal)dawEngine.invalidate();
+    // Append after rack rendering: generated external MIDI never loops into the selected live slot.
+    if(external&&h.samples>0)for(size_t r=0;r<maestro::roles.size();++r)for(size_t i=0;i<dawBatch.count[r];++i){
+        auto e=dawBatch.events[r][i];uint8_t raw[]{uint8_t(e.status|uint8_t(maestro::roles[r].channel-1)),e.a,e.b};midi.addEvent(raw,3,std::clamp(e.offset,0,h.samples-1));
+    }
+    hostOverflow.store(dawBatch.overflow,std::memory_order_relaxed);
 }
 juce::AudioProcessorEditor* MaestroProcessor::createEditor(){return new MaestroEditor(*this);}
 MaestroProcessor::Snapshot MaestroProcessor::snapshot()const{std::lock_guard<std::mutex> lock(modelMutex);return model;}
@@ -76,10 +104,20 @@ void MaestroProcessor::syncEdits(){
     model.edits=document.tracks();model.canUndo=document.canUndo();model.canRedo=document.canRedo();
     maestro::applyPerformance(model.piece,model.analysis,model.performance,model.articulationSettings.expression,model.edits,model.articulated);
     for(size_t r=0;r<model.edits.size();++r){if(model.edits[r].ccEdited[2])model.articulated[r].expression=model.edits[r].cc[2];if(model.edits[r].ccEdited[0])model.articulated[r].modulation=model.edits[r].cc[0];}
+    auto next=maestro::makeDawSchedule(model.piece,model.articulated,model.edits);
+    // Swap under the lock, so the old schedule is destroyed outside the audio-side critical section.
+    {const juce::SpinLock::ScopedLockType guard(dawMutex);std::swap(dawSchedule,next);++dawRevision;}
 }
 bool MaestroProcessor::editMidi(const std::function<bool(maestro::MidiEditorDocument&)>& edit){std::lock_guard<std::mutex> lock(modelMutex);if(!edit(document))return false;syncEdits();return true;}
+void MaestroProcessor::configureDaw(maestro::DawSettings cfg){
+    std::lock_guard<std::mutex> lock(modelMutex);model.daw=maestro::sanitizeDaw(cfg);rack->stop();
+    const juce::SpinLock::ScopedLockType guard(dawMutex);dawConfig=model.daw;++dawRevision;
+}
+MaestroProcessor::DawStatus MaestroProcessor::dawStatus()const noexcept{
+    return {hostValid.load(std::memory_order_relaxed),hostPlaying.load(std::memory_order_relaxed),hostLooping.load(std::memory_order_relaxed),hostOverflow.load(std::memory_order_relaxed),hostPpq.load(std::memory_order_relaxed),hostBpm.load(std::memory_order_relaxed)};
+}
 bool MaestroProcessor::startPreview(){
-    std::lock_guard<std::mutex> lock(modelMutex);std::vector<maestro::TempoPoint> tempo;
+    std::lock_guard<std::mutex> lock(modelMutex);if(model.daw.route!=maestro::DawRoute::Off)return false;std::vector<maestro::TempoPoint> tempo;
     for(int i=0;i<metadata.getNumEvents();++i){auto m=metadata.getEventPointer(i)->message;if(m.isTempoMetaEvent())tempo.push_back({int(m.getTimeStamp()),int(std::lround(m.getTempoSecondsPerQuarterNote()*1e6))});}
     auto sr=rack->rate();return rack->begin(maestro::makePreviewSchedule(model.piece,model.articulated,model.edits,std::move(tempo),sr),sr);
 }
@@ -114,6 +152,7 @@ void MaestroProcessor::getStateInformation(juce::MemoryBlock& dest){
     auto* keys=xml.createNewChildElement("Keyswitches");for(size_t r=0;r<maestro::roles.size();++r)for(size_t a=0;a<maestro::articulationCount;++a){int pitch=model.articulationSettings.keys[r][a];if(pitch>=0){auto* k=keys->createNewChildElement("Key");k->setAttribute("role",int(r));k->setAttribute("art",int(a));k->setAttribute("pitch",pitch);}}
     auto* perf=xml.createNewChildElement("Performance");perf->setAttribute("enabled",model.performance.enabled);perf->setAttribute("modulation",model.performance.modulation);perf->setAttribute("profile",int(model.performance.profile));perf->setAttribute("seed",int(model.performance.seed));
     for(size_t r=0;r<maestro::roles.size();++r){auto* row=perf->createNewChildElement("Role");auto v=model.performance.role[r];row->setAttribute("id",int(r));row->setAttribute("dynamics",v.dynamics);row->setAttribute("timing",v.timing);row->setAttribute("phrasing",v.phrasing);}
+    auto* daw=xml.createNewChildElement("Daw");daw->setAttribute("route",int(model.daw.route));daw->setAttribute("origin",model.daw.origin);daw->setAttribute("chase",model.daw.chase);
     auto edits=document.encode();juce::MemoryBlock editBytes(edits.data(),edits.size());xml.createNewChildElement("MidiEdits")->addTextElement(editBytes.toBase64Encoding());
     rack->save(xml);copyXmlToBinary(xml,dest);
 }
@@ -132,6 +171,7 @@ void MaestroProcessor::setStateInformation(const void* data,int bytes){
         for(auto* row=perf->getFirstChildElement();row;row=row->getNextElement()){int r=row->getIntAttribute("id",-1);if(row->hasTagName("Role")&&r>=0&&r<int(maestro::roles.size()))performance.role[size_t(r)]={row->getIntAttribute("dynamics",65),row->getIntAttribute("timing",25),row->getIntAttribute("phrasing",60)};}}
     configurePerformance(performance);
     if(auto* edits=xml->getChildByName("MidiEdits")){juce::MemoryBlock editBytes;if(editBytes.fromBase64Encoding(edits->getAllSubText()))editMidi([&](auto& d){return d.restore(editBytes.getData(),editBytes.getSize());});}
-    setFrench(xml->getBoolAttribute("french",true));rack->read(*xml);
+    maestro::DawSettings daw;if(auto* node=xml->getChildByName("Daw")){daw.route=maestro::DawRoute(std::clamp(node->getIntAttribute("route"),0,3));daw.origin=node->getDoubleAttribute("origin");daw.chase=node->getBoolAttribute("chase",true);}
+    configureDaw(daw);setFrench(xml->getBoolAttribute("french",true));rack->read(*xml);
 }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new MaestroProcessor();}
