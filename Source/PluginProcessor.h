@@ -2,10 +2,11 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Orchestration.h"
 #include "MidiAnalysis.h"
+#include "ProfessionalOrchestration.h"
 #include <mutex>
 class MaestroProcessor final : public juce::AudioProcessor {
 public:
-    struct Snapshot { maestro::Piece piece; maestro::Analysis analysis; maestro::Arrangement arrangement; maestro::Settings settings; juce::String name; bool french=true; };
+    struct Snapshot { maestro::Piece piece; maestro::Analysis analysis; maestro::Arrangement arrangement; maestro::Settings settings; juce::String name; bool french=true; bool professional=true; };
     MaestroProcessor();
     void prepareToPlay(double,int) override {}
     void releaseResources() override {}
@@ -29,7 +30,7 @@ public:
     bool loadMidi(const juce::File&);
     bool exportMidi(const juce::File&) const;
     void loadDemo();
-    void regenerate(maestro::Settings);
+    void regenerate(maestro::Settings,bool professional);
     void setFrench(bool);
 private:
     bool loadBytes(const juce::MemoryBlock&, const juce::String&);

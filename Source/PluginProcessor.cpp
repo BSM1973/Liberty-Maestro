@@ -49,13 +49,13 @@ bool MaestroProcessor::loadBytes(const juce::MemoryBlock& bytes,const juce::Stri
     if(!maestro::valid(piece)||maestro::barGrid(piece).empty()||maestro::endTick(piece)/piece.ppq>40000)return false;
     auto analysis=maestro::analyzeMidi(piece);
     std::lock_guard<std::mutex> lock(modelMutex);
-    auto arrangement=maestro::generate(piece,model.settings);
+    auto arrangement=model.professional?maestro::generateProfessional(piece,analysis,model.settings):maestro::generate(piece,model.settings);
     model.piece=std::move(piece);model.analysis=std::move(analysis);model.name=name;model.arrangement=std::move(arrangement);original=bytes;metadata=std::move(meta);
     return true;
 }
-void MaestroProcessor::regenerate(maestro::Settings s){
+void MaestroProcessor::regenerate(maestro::Settings s,bool professional){
     std::lock_guard<std::mutex> lock(modelMutex);
-    model.settings=s;model.arrangement=maestro::generate(model.piece,s);
+    model.settings=s;model.professional=professional;model.arrangement=professional?maestro::generateProfessional(model.piece,model.analysis,s):maestro::generate(model.piece,s);
 }
 void MaestroProcessor::setFrench(bool value){std::lock_guard<std::mutex> lock(modelMutex);model.french=value;}
 bool MaestroProcessor::exportMidi(const juce::File& destination)const{
@@ -80,7 +80,7 @@ bool MaestroProcessor::exportMidi(const juce::File& destination)const{
 }
 void MaestroProcessor::getStateInformation(juce::MemoryBlock& dest){
     std::lock_guard<std::mutex> lock(modelMutex);
-    juce::XmlElement xml("MaestroSession");xml.setAttribute("schema",1);xml.setAttribute("style",int(model.settings.style));xml.setAttribute("intensity",model.settings.intensity);xml.setAttribute("density",model.settings.density);xml.setAttribute("variation",model.settings.variation);xml.setAttribute("french",model.french);xml.setAttribute("name",model.name);xml.createNewChildElement("Source")->addTextElement(original.toBase64Encoding());copyXmlToBinary(xml,dest);
+    juce::XmlElement xml("MaestroSession");xml.setAttribute("schema",1);xml.setAttribute("style",int(model.settings.style));xml.setAttribute("intensity",model.settings.intensity);xml.setAttribute("density",model.settings.density);xml.setAttribute("variation",model.settings.variation);xml.setAttribute("french",model.french);xml.setAttribute("professional",model.professional);xml.setAttribute("name",model.name);xml.createNewChildElement("Source")->addTextElement(original.toBase64Encoding());copyXmlToBinary(xml,dest);
 }
 void MaestroProcessor::setStateInformation(const void* data,int bytes){
     if(!data||bytes<=0||bytes>32*1024*1024)return;
@@ -88,6 +88,6 @@ void MaestroProcessor::setStateInformation(const void* data,int bytes){
     auto* source=xml->getChildByName("Source");if(!source)return;
     juce::MemoryBlock b;if(!b.fromBase64Encoding(source->getAllSubText())||!loadBytes(b,xml->getStringAttribute("name")))return;
     maestro::Settings s{maestro::Style(std::clamp(xml->getIntAttribute("style"),0,3)),std::clamp(xml->getIntAttribute("intensity",65),0,100),std::clamp(xml->getIntAttribute("density",60),0,100),std::clamp(xml->getIntAttribute("variation",35),0,100)};
-    regenerate(s);setFrench(xml->getBoolAttribute("french",true));
+    regenerate(s,xml->getBoolAttribute("professional",false));setFrench(xml->getBoolAttribute("french",true));
 }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new MaestroProcessor();}

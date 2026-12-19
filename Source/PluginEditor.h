@@ -20,7 +20,7 @@ private:
     MaestroProcessor::Snapshot view;
     juce::LookAndFeel_V4 theme;
     juce::TextButton importButton, demoButton, generateButton, exportButton, analysisButton;
-    juce::ComboBox language, style;
+    juce::ComboBox language, style, engine;
     juce::Slider intensity,density,variation;
     juce::Label styleLabel,intensityLabel,densityLabel,variationLabel,status;
     std::unique_ptr<juce::FileChooser> chooser;

@@ -1,4 +1,4 @@
-# LIBERTY MAESTRO — v0.3.0
+# LIBERTY MAESTRO — v0.4.0
 Liberty Music Software · Intelligent MIDI Orchestration Studio
 
 Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
@@ -18,6 +18,14 @@ Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
 - Dedicated analysis timeline with clickable chord detail; analysis is cached outside the realtime callback. Orchestration output remains unchanged.
 - Analysis is heuristic: not a full voice-separation or score-transcription engine, and short/ambiguous excerpts may remain unclassified.
 
+## Professional orchestration (v0.4)
+- New default Pro engine uses detected chord spans, bass/inversions, source activity, phrases and tension. A Classic selector retains the previous deterministic generator.
+- Ascending role-specific voicings choose unique chord-tone classes and minimize movement between consecutive voices.
+- Register-limited strings, brass, winds, choir, bass, percussion and hybrid parts; rhythm-aligned accompaniment with bounded velocities.
+- Uncertain frames use actual source pitch classes at note boundaries rather than inferring a new chord; silent regions remain silent.
+- Sessions store the engine selector; existing v0.2/v0.3 sessions without this attribute restore the Classic engine.
+- This is rule-based orchestration, not a fully validated classical-counterpoint or instrument-specific playability system.
+
 ## Build
 CMake 3.22+, C++17, Xcode or Visual Studio 2022 desktop C++ tools. JUCE is fetched at tag 8.0.6.
 ```sh
@@ -27,5 +35,5 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 For dependency-free engine tests: configure with `-DMAESTRO_BUILD_PLUGIN=OFF`.
 
-## Limits for v0.3
-The native audio preview, generated MIDI playback to the DAW, mute/solo, external plug-in hosting, advanced orchestration revoicing and articulations are future stages. Native compile and host testing must be verified by CI and physical tests. No installer or Apple notarization in this stage. JUCE licensing for commercial distribution must be covered by Liberty Music Software.
+## Limits for v0.4
+The native audio preview, generated MIDI playback to the DAW, mute/solo, external plug-in hosting, articulation inference, full score editing and dedicated classical counterpoint rules are future stages. Native compile and host testing must be verified by CI and physical tests. No installer or Apple notarization in this stage. JUCE licensing for commercial distribution must be covered by Liberty Music Software.
