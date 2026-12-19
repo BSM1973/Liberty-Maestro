@@ -123,28 +123,25 @@ bool MaestroProcessor::startPreview(){
 }
 void MaestroProcessor::setFrench(bool value){std::lock_guard<std::mutex> lock(modelMutex);model.french=value;}
 bool MaestroProcessor::exportMidi(const juce::File& destination)const{
-    juce::MidiFile file;
+    maestro::ExportOptions options;options.programChanges=true; // Preserve the original toolbar export.
+    return exportMidi(destination,options);
+}
+bool MaestroProcessor::exportMidi(const juce::File& destination,maestro::ExportOptions options)const{
+    std::vector<uint8_t> bytes;
     {
-        std::lock_guard<std::mutex> lock(modelMutex);
-        file.setTicksPerQuarterNote(model.piece.ppq);
-        juce::MidiMessageSequence meta(metadata);
-        if(meta.getNumEvents()==0){meta.addEvent(juce::MidiMessage::tempoMetaEvent(500000));meta.addEvent(juce::MidiMessage::timeSignatureMetaEvent(4,4));}
-        file.addTrack(meta);
-        for(size_t i=0;i<maestro::roles.size();++i){
-            const auto& r=maestro::roles[i];const auto& track=model.articulated[i];if(track.notes.empty()&&track.expression.empty()&&track.modulation.empty()&&model.edits[i].cc[0].empty()&&model.edits[i].cc[1].empty()&&model.edits[i].cc[3].empty())continue;
-            juce::MidiMessageSequence seq;
-            seq.addEvent(juce::MidiMessage::textMetaEvent(3,r.english));
-            if(r.channel!=10)seq.addEvent(juce::MidiMessage::programChange(r.channel,r.program));
-            for(auto k:track.switches){auto on=juce::MidiMessage::noteOn(r.channel,k.pitch,juce::uint8(80));on.setTimeStamp(k.tick);seq.addEvent(on);auto off=juce::MidiMessage::noteOff(r.channel,k.pitch);off.setTimeStamp(k.tick+k.duration);seq.addEvent(off);}
-            for(auto cc:track.expression){auto msg=juce::MidiMessage::controllerEvent(r.channel,11,cc.value);msg.setTimeStamp(cc.tick);seq.addEvent(msg);}
-            for(auto cc:track.modulation){auto msg=juce::MidiMessage::controllerEvent(r.channel,1,cc.value);msg.setTimeStamp(cc.tick);seq.addEvent(msg);}
-            for(size_t lane:{size_t(1),size_t(3)})for(auto cc:model.edits[i].cc[lane]){auto msg=juce::MidiMessage::controllerEvent(r.channel,maestro::editorControllers[lane],cc.value);msg.setTimeStamp(cc.tick);seq.addEvent(msg);}
-            for(auto item:track.notes){auto n=item.note;auto on=juce::MidiMessage::noteOn(r.channel,n.pitch,juce::uint8(n.velocity));on.setTimeStamp(n.tick);seq.addEvent(on);auto off=juce::MidiMessage::noteOff(r.channel,n.pitch);off.setTimeStamp(n.tick+n.duration);seq.addEvent(off);}
-            seq.updateMatchedPairs();file.addTrack(seq);
-        }
+        std::lock_guard<std::mutex> lock(modelMutex);std::vector<maestro::TempoPoint> tempos;
+        for(int i=0;i<metadata.getNumEvents();++i){auto m=metadata.getEventPointer(i)->message;if(m.isTempoMetaEvent())tempos.push_back({int(m.getTimeStamp()),int(std::lround(m.getTempoSecondsPerQuarterNote()*1e6))});}
+        auto clip=maestro::makeExportClip(model.piece,model.articulated,model.edits,std::move(tempos),options);
+        bytes=maestro::writeMidi(clip,options);
     }
-    juce::MemoryOutputStream stream;if(!file.writeTo(stream,1))return false;
-    return destination.replaceWithData(stream.getData(),stream.getDataSize());
+    return !bytes.empty()&&destination.replaceWithData(bytes.data(),bytes.size());
+}
+bool MaestroProcessor::exportScore(const juce::File& destination,maestro::ExportOptions options)const{
+    std::string xml;{
+        std::lock_guard<std::mutex> lock(modelMutex);std::vector<maestro::TempoPoint> tempos;for(int i=0;i<metadata.getNumEvents();++i){auto m=metadata.getEventPointer(i)->message;if(m.isTempoMetaEvent())tempos.push_back({int(m.getTimeStamp()),int(std::lround(m.getTempoSecondsPerQuarterNote()*1e6))});}
+        xml=maestro::writeMusicXml(model.piece,model.arrangement,options,model.name.toStdString(),model.french,std::move(tempos));
+    }
+    return !xml.empty()&&destination.replaceWithData(xml.data(),xml.size());
 }
 void MaestroProcessor::getStateInformation(juce::MemoryBlock& dest){
     std::lock_guard<std::mutex> lock(modelMutex);

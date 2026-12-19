@@ -7,6 +7,7 @@
 #include "MidiEditor.h"
 #include "Performance.h"
 #include "DawTransport.h"
+#include "ScoreExport.h"
 #include <atomic>
 #include "InstrumentRack.h"
 #include "PluginScanner.h"
@@ -38,6 +39,8 @@ public:
     Snapshot snapshot() const;
     bool loadMidi(const juce::File&);
     bool exportMidi(const juce::File&) const;
+    bool exportMidi(const juce::File&,maestro::ExportOptions) const;
+    bool exportScore(const juce::File&,maestro::ExportOptions) const;
     void loadDemo();
     void regenerate(maestro::Settings,bool professional);
     void setFrench(bool);

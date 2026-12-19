@@ -1,4 +1,4 @@
-# LIBERTY MAESTRO — v0.9.0
+# LIBERTY MAESTRO — v0.10.0
 Liberty Music Software · Intelligent MIDI Orchestration Studio
 
 Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
@@ -59,6 +59,13 @@ Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
 - The scheduler uses prebuilt tick/interval indexes with fixed-capacity event batches, bounded loop processing and overflow cleanup; rack locking is nonblocking. Host-owned MIDI buffers and third-party audio plugins may still allocate or block. Settings persist; legacy sessions open with synchronization off.
 - MIDI output is a multichannel stream, not automatic creation of seven DAW tracks. Plugin formats and DAWs differ in exposing generated MIDI; verify routing and host transport in the target DAW. Use dedicated destination channels to avoid collisions with live incoming notes. Standalone without host PPQ/tempo should use free preview. No physical DAW tests are claimed.
 
+## Professional score and export (v0.10)
+- Partition / Export page: all families or individual family, first/last measure, detected structural section (rounded outward to whole measures), one-measure staff preview and navigation. The preview uses edited note pitches/timing, not humanized playback. It is an overview, not complete notation engraving; extreme pitches may be compressed into the displayed lane.
+- Standard MIDI File format 1 exporter (conductor plus seven named channels, or conductor plus one selected family). Selected measure ranges are rebased to tick zero; crossing notes clipped, prior keyswitch/CC/tempo/meter restored, note-offs and sustain release emitted at the end. Program changes optional; original toolbar full-export retains GM programs.
+- Native OS file drag to DAW from the Glisser MIDI button. Exports a unique temporary MIDI file, kept for up to seven days before stale-file cleanup on a later drag. DAW import must support external MIDI drops; file export is the fallback.
+- Preliminary MusicXML 4.0 export uses edited score rather than performed gates/micro-timing, part names, exact tick divisions, metre, tempo, chord groups, voices, rests and ties across measure boundaries. Durations are not automatically engraved/quantized into conventional glyphs; percussion is pitched, no instrument-specific transposition or performance CC/keyswitches. Maximum 128 voices per part and 64 MiB XML output; excessive cases return an export error. Verify in notation software and host physical tests.
+- All existing orchestration, Piano Roll, articulation, hosting and DAW sync features remain available.
+
 ## Build
 CMake 3.22+, C++17, Xcode or Visual Studio 2022 desktop C++ tools. JUCE is fetched at tag 8.0.6.
 ```sh
@@ -68,5 +75,5 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 For dependency-free engine tests: configure with `-DMAESTRO_BUILD_PLUGIN=OFF`.
 
-## Limits for v0.9
-Advanced score notation, drag-and-drop MIDI clips and dedicated classical counterpoint rules are future stages. Native compile and host testing must be verified by CI and physical tests. No installer or Apple notarization in this stage. JUCE licensing for commercial distribution must be covered by Liberty Music Software.
+## Limits for v0.10
+Full notation engraving, instrument-aware transposition, and dedicated classical counterpoint rules remain future stages. Native compile and host testing must be verified by CI and physical tests. No installer or Apple notarization in this stage. JUCE licensing for commercial distribution must be covered by Liberty Music Software.

@@ -4,6 +4,7 @@
 #include "InstrumentPanel.h"
 #include "PerformancePanel.h"
 #include "DawPanel.h"
+#include "ScorePanel.h"
 class MaestroEditor final : public juce::AudioProcessorEditor {
 public:
     explicit MaestroEditor(MaestroProcessor&);
@@ -30,6 +31,7 @@ private:
     InstrumentPanel instrumentPanel;
     PerformancePanel performancePanel;
     DawPanel dawPanel;
+    ScorePanel scorePanel;
     juce::TextButton importButton, demoButton, generateButton, exportButton, applyKey;
     juce::ToggleButton artEnabled, expressionEnabled;
     juce::ComboBox language, style, engine, page, mapRole, mapArt;
