@@ -75,7 +75,7 @@ int main(){try{
     TempFiles files;auto midiA=files.dir.getChildFile("before.mid"),midiB=files.dir.getChildFile("after.mid"),xml=files.dir.getChildFile("score.musicxml");
     require(p->exportMidi(midiA)&&restored->exportMidi(midiB),"MIDI exports");
     juce::MemoryBlock a,b;require(midiA.loadFileAsData(a)&&midiB.loadFileAsData(b)&&a==b,"round-trip export byte parity");
-    juce::FileInputStream input(midiB);juce::MidiFile parsed;require(input.openedOk()&&parsed.readFrom(input)&&parsed.getNumTracks()>1,"JUCE reads MIDI export");
+    {juce::FileInputStream input(midiB);juce::MidiFile parsed;require(input.openedOk()&&parsed.readFrom(input)&&parsed.getNumTracks()>1,"JUCE reads MIDI export");} // Close stream before replacing this file on Windows.
     require(restored->exportScore(xml,{}),"MusicXML export");auto score=juce::XmlDocument::parse(xml);require(score&&score->hasTagName("score-partwise"),"XML parsing");
     auto malformed=juce::AudioProcessor::getXmlFromBinary(saved.getData(),int(saved.getSize()));require(bool(malformed),"session XML");
     auto* edits=malformed->getChildByName("MidiEdits");require(edits!=nullptr,"edit state element");malformed->removeChildElement(edits,true);malformed->createNewChildElement("MidiEdits")->addTextElement("invalid");
@@ -85,8 +85,13 @@ int main(){try{
     for(int repeat=0;repeat<32;++repeat){
         const auto before=restored->revision();restored->setStateInformation(saved.getData(),int(saved.getSize()));const auto current=restored->snapshot();
         require(current.revision==before+1&&current.edits[r].locked&&current.edits[r].notes[0].note.velocity==77&&!current.french,"repeated valid recall");
+        require(restored->exportMidi(midiB),"repeated recall MIDI export");
+        // File::loadFileAsData appends to the destination block. A fresh block each
+        // iteration compares exactly one export, not the concatenation of two files.
+        juce::MemoryBlock recalledBytes;
+        require(midiB.loadFileAsData(recalledBytes),"repeated recall MIDI read");
+        require(recalledBytes==a,"repeated recall export parity");
     }
-    require(restored->exportMidi(midiB)&&midiB.loadFileAsData(b)&&a==b,"repeated recall export parity");
     auto badRack=juce::AudioProcessor::getXmlFromBinary(saved.getData(),int(saved.getSize()));
     require(bool(badRack),"rack state XML");auto* rackNode=badRack->getChildByName("InstrumentRack");require(rackNode!=nullptr,"rack state element");
     rackNode->createNewChildElement("Slot")->setAttribute("role",0);
