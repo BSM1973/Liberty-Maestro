@@ -1,4 +1,4 @@
-LIBERTY MAESTRO v0.16 — QUALIFICATION PHYSIQUE
+LIBERTY MAESTRO v1.0 — QUALIFICATION PHYSIQUE
 Liberty Music Software
 
 1. Décompresser l'archive complète sans déplacer les sous-dossiers.
@@ -9,7 +9,7 @@ Liberty Music Software
    Cocher Endurance pour ajouter 30 minutes de traitement simulées hors
    ligne. Le test s'exécute plus vite que le temps réel ; l'interface peut
    rester occupée pendant son exécution.
-4. Sur Mac, après installation de l'AU v0.16 dans le dossier Components
+4. Sur Mac, après installation de l'AU v1.0 dans le dossier Components
    et reconnaissance par macOS, sélectionner Audio Unit installé.
    L'utilitaire refuse de qualifier une version différente.
 5. Le rapport JSON est enregistré sur le Bureau. Envoyer ce fichier

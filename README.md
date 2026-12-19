@@ -1,4 +1,4 @@
-# LIBERTY MAESTRO — v0.16.0
+# LIBERTY MAESTRO — v1.0.0
 Liberty Music Software · Intelligent MIDI Orchestration Studio
 
 Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
@@ -109,6 +109,12 @@ Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
 - tools/master_approval.py evaluate rejects missing or failed physical attestations, inconsistent candidate identity, mismatched versions, and reuse of the exact CI wrapper report. The output is EVIDENCE_COMPLETE_AWAITING_OWNER_APPROVAL, never an automatic commercial release. Evidence consistency validation is not independent proof of human tests.
 - 11 synthetic gate tests exercise successful evidence assembly and rejection paths. No physical results are claimed by these tests. Real tests and explicit owner approval, installers, signing and notarization remain required.
 
+## v1.0 — commercial release preparation
+- Version metadata advanced to 1.0.0 on the frozen v0.16 codebase. No DSP, UI layout or session format changes.
+- The same native qualification and candidate manifest gate applies to the actual v1.0 binaries; no previous build is relabelled.
+- Liberty Release Center (BSM1973/Liberty-ECHO-86) packages exact CI-approved artifacts without recompilation; Mac Developer ID signing, notarization, stapling and installer verification are separate steps. Windows installer delivery is unsigned unless Authenticode verification is separately documented.
+- Installers can be prepared for final physical tests. Commercial approval is distinct from installer availability and requires the physical evidence or the owner's explicit documented exception. No physical test results have been inferred from CI.
+
 ## Build
 CMake 3.22+, C++17, Xcode or Visual Studio 2022 desktop C++ tools. JUCE is fetched at tag 8.0.6.
 ```sh
@@ -118,5 +124,5 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 For dependency-free engine tests: configure with `-DMAESTRO_BUILD_PLUGIN=OFF`.
 
-## Limits for v0.16
+## Limits for v1.0
 Full notation engraving, instrument-aware transposition, and dedicated classical counterpoint rules remain future stages. Native compile and host testing must be verified by CI and physical tests. No installer or Apple notarization in this stage. JUCE licensing for commercial distribution must be covered by Liberty Music Software.

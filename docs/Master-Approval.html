@@ -4,7 +4,7 @@
 :root{color-scheme:dark;--bg:#141c27;--panel:#1d2938;--edge:#37465a;--fg:#e9eff7;--muted:#a3b2c4;--accent:#e7ad72}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif}main{max-width:980px;margin:32px auto;padding:0 20px}h1{font-size:26px;color:var(--accent);margin-bottom:8px}h2{font-size:19px;margin-top:0}p{line-height:1.55}.muted{color:var(--muted)}section{background:var(--panel);border:1px solid var(--edge);border-radius:8px;padding:20px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}label{display:block;color:var(--muted);font-size:14px}input,select,textarea,button{font:inherit;margin-top:6px;border:1px solid var(--edge);border-radius:5px;padding:9px;width:100%;background:#121a24;color:var(--fg)}input[type=checkbox]{width:auto;margin:0 8px 0 0}textarea{min-height:72px;resize:vertical}button{background:var(--accent);color:#152030;font-weight:650;cursor:pointer;width:auto;padding:12px 22px}button:disabled{opacity:.45;cursor:default}.format{border-top:1px solid var(--edge);padding-top:16px;margin-top:20px}.format h3{color:var(--accent)}#status{white-space:pre-wrap;color:var(--accent);min-height:22px}small{display:block;margin-top:6px;color:var(--muted)}
 </style></head>
-<body><main><h1>LIBERTY MAESTRO — Validation physique v0.16</h1>
+<body><main><h1>LIBERTY MAESTRO — Validation physique v1.0</h1>
 <p class="muted">Formulaire local, sans transmission réseau. Compléter une fois par plateforme après les essais réels. Le fichier produit est une attestation humaine, pas un certificat automatique de conformité.</p>
 <section><h2>1. Candidat exact</h2><label>Candidate-manifest.json<input id="manifest" type="file" accept=".json,application/json"></label><p id="identity" class="muted">Sélectionner le manifeste dans le dossier Qualification de l'archive.</p></section>
 <form id="form" hidden>
@@ -44,7 +44,7 @@ function render(){
 $("manifest").onchange=async()=>{try{
  const file=$("manifest").files[0];if(!file)throw Error("Fichier absent");
  const m=JSON.parse(await file.text());
- if(m.version!=="0.16.0"||!expected[m.platform]||m.status!=="CI_PASSED_PHYSICAL_PENDING"||!m.candidateId)throw Error("Ce manifeste ne correspond pas au candidat v0.16.");
+ if(m.version!=="1.0.0"||!expected[m.platform]||m.status!=="CI_PASSED_PHYSICAL_PENDING"||!m.candidateId)throw Error("Ce manifeste ne correspond pas au candidat v1.0.");
  manifest=m;$("identity").textContent=m.platform+" — "+m.version+" — "+m.commit+" — CI "+m.run;render();$("form").hidden=false;
  }catch(e){manifest=null;$("form").hidden=true;$("identity").textContent=e.message;}};
 $("form").onsubmit=async e=>{e.preventDefault();try{
