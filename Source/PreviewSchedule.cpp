@@ -18,7 +18,8 @@ PreviewSchedule makePreviewSchedule(const Piece& p,const ArticulatedArrangement&
         for(auto n:track.notes){add(n.note.tick,3,0x90,n.note.pitch,n.note.velocity);add(n.note.tick+n.note.duration,0,0x80,n.note.pitch,0);}
         for(auto k:track.switches){add(k.tick,1,0x90,k.pitch,80);add(k.tick+k.duration,0,0x80,k.pitch,0);}
         for(auto c:track.expression)add(c.tick,2,0xb0,11,c.value);
-        for(size_t lane:{size_t(0),size_t(1),size_t(3)})for(auto c:edits[r].cc[lane])add(c.tick,2,0xb0,editorControllers[lane],c.value);
+        for(auto c:(edits[r].ccEdited[0]||!edits[r].cc[0].empty()?edits[r].cc[0]:track.modulation))add(c.tick,2,0xb0,1,c.value);
+        for(size_t lane:{size_t(1),size_t(3)})for(auto c:edits[r].cc[lane])add(c.tick,2,0xb0,editorControllers[lane],c.value);
         std::stable_sort(ticks.begin(),ticks.end(),[](auto a,auto b){return std::tie(a.tick,a.order)<std::tie(b.tick,b.order);});
         size_t pos=0;double sec=0;int prev=0;auto& out=result.tracks[r];out.reserve(ticks.size());
         for(auto e:ticks){auto sample=convert(e.tick,pos,sec,prev);out.push_back({sample,e.status,e.a,e.b});}

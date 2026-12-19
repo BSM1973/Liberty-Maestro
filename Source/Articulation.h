@@ -16,6 +16,7 @@ struct ArticulationTrack {
     std::vector<ArticulatedNote> notes;
     std::vector<ControllerPoint> expression;
     std::vector<KeyswitchEvent> switches;
+    std::vector<ControllerPoint> modulation;
 };
 using ArticulationOverrides=std::array<std::vector<int>,roles.size()>;
 using ArticulatedArrangement=std::array<ArticulationTrack,roles.size()>;

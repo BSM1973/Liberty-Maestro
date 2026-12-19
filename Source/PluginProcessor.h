@@ -5,13 +5,14 @@
 #include "ProfessionalOrchestration.h"
 #include "Articulation.h"
 #include "MidiEditor.h"
+#include "Performance.h"
 #include "InstrumentRack.h"
 #include "PluginScanner.h"
 #include <functional>
 #include <mutex>
 class MaestroProcessor final : public juce::AudioProcessor {
 public:
-    struct Snapshot { maestro::Piece piece; maestro::Analysis analysis; maestro::Arrangement arrangement; maestro::ArticulatedArrangement articulated; maestro::ArticulationSettings articulationSettings; maestro::EditableTracks edits; bool canUndo=false,canRedo=false; maestro::Settings settings; juce::String name; bool french=true; bool professional=true; };
+    struct Snapshot { maestro::Piece piece; maestro::Analysis analysis; maestro::Arrangement arrangement; maestro::ArticulatedArrangement articulated; maestro::ArticulationSettings articulationSettings; maestro::PerformanceSettings performance; maestro::EditableTracks edits; bool canUndo=false,canRedo=false; maestro::Settings settings; juce::String name; bool french=true; bool professional=true; };
     MaestroProcessor();
     ~MaestroProcessor() override;
     void prepareToPlay(double,int) override;
@@ -39,6 +40,7 @@ public:
     void regenerate(maestro::Settings,bool professional);
     void setFrench(bool);
     void configureArticulations(const maestro::ArticulationSettings&);
+    void configurePerformance(const maestro::PerformanceSettings&);
     bool editMidi(const std::function<bool(maestro::MidiEditorDocument&)>&);
     bool startPreview();
     std::shared_ptr<InstrumentRack> rack=std::make_shared<InstrumentRack>();

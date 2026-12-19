@@ -1,4 +1,4 @@
-# LIBERTY MAESTRO — v0.7.0
+# LIBERTY MAESTRO — v0.8.0
 Liberty Music Software · Intelligent MIDI Orchestration Studio
 
 Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
@@ -46,6 +46,12 @@ Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
 - Local preview uses imported tempo changes, rendered articulations, keyswitches and CCs; selected slot receives incoming live MIDI. Preview is independent of host transport. State and descriptor are saved (up to 8 MiB state per slot); restored slots require manual Restore to avoid automatically loading a faulty plugin.
 - The scanner is isolated, not the loaded plugin DSP: a third-party plugin may still crash the host during instantiation or playback. Runtime and physical compatibility with Kontakt/SFZ Reborn must be tested. No notarization at this stage.
 
+## Cinematic expression (v0.8)
+- Non-destructive rendition layer applied after articulation and before MIDI export/preview. Intimate, Cinematic and Epic profiles; per-family dynamics, bounded common-onset micro-timing and phrase strength. Deterministic seed; pitches and articulation choices preserved; repeated-note durations are bounded against overlap.
+- Phrase arcs and harmonic tension shape CC11, with local articulation-dependent swells; optional automatic CC1 is off by default because its meaning varies by library. Percussion has velocity/timing only. Manual CC1/CC11 takes precedence; locked tracks bypass the new layer. Generated curves are limited to 4096 points per family/channel to allow editing in Piano Roll.
+- Expression page provides per-family controls and rendered CC1/CC11 overview. Apply commits changes; Reset restores defaults. Saved sessions include profile/seed and each family's settings; legacy sessions without Performance retain their prior rendition.
+- This is rule-based performance rendering, not automatic library-specific dynamic mapping or a physically qualified musician performance. Micro-timing is measured in MIDI ticks relative to PPQ; actual milliseconds vary with tempo.
+
 ## Build
 CMake 3.22+, C++17, Xcode or Visual Studio 2022 desktop C++ tools. JUCE is fetched at tag 8.0.6.
 ```sh
@@ -55,5 +61,5 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 For dependency-free engine tests: configure with `-DMAESTRO_BUILD_PLUGIN=OFF`.
 
-## Limits for v0.7
+## Limits for v0.8
 Generated MIDI playback synchronized to the DAW, advanced score notation and dedicated classical counterpoint rules are future stages. Native compile and host testing must be verified by CI and physical tests. No installer or Apple notarization in this stage. JUCE licensing for commercial distribution must be covered by Liberty Music Software.

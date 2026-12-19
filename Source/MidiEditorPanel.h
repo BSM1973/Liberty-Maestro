@@ -22,7 +22,7 @@ private:
     const std::vector<maestro::ControllerPoint>& ccPoints()const;
     MaestroProcessor& processor;
     maestro::EditableTracks tracks;
-    std::array<std::vector<maestro::ControllerPoint>,maestro::roles.size()> autoCC;
+    std::array<std::vector<maestro::ControllerPoint>,maestro::roles.size()> autoCC,autoMod;
     std::vector<int> bars;
     maestro::NoteIndices selected;
     int ppq=480,end=0,windowStart=0,windowEnd=1,dragTick=0,dragPitch=0;

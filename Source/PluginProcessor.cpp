@@ -66,12 +66,16 @@ void MaestroProcessor::configureArticulations(const maestro::ArticulationSetting
     std::lock_guard<std::mutex> lock(modelMutex);
     model.articulationSettings=settings;syncEdits();
 }
+void MaestroProcessor::configurePerformance(const maestro::PerformanceSettings& settings){
+    std::lock_guard<std::mutex> lock(modelMutex);model.performance=maestro::sanitizePerformance(settings);syncEdits();
+}
 void MaestroProcessor::syncEdits(){
     rack->stop();
     model.arrangement=document.arrangement();auto overrides=document.overrides();
     model.articulated=maestro::articulate(model.piece,model.analysis,model.arrangement,model.settings,model.articulationSettings,&overrides);
     model.edits=document.tracks();model.canUndo=document.canUndo();model.canRedo=document.canRedo();
-    for(size_t r=0;r<model.edits.size();++r)if(model.edits[r].ccEdited[2])model.articulated[r].expression=model.edits[r].cc[2];
+    maestro::applyPerformance(model.piece,model.analysis,model.performance,model.articulationSettings.expression,model.edits,model.articulated);
+    for(size_t r=0;r<model.edits.size();++r){if(model.edits[r].ccEdited[2])model.articulated[r].expression=model.edits[r].cc[2];if(model.edits[r].ccEdited[0])model.articulated[r].modulation=model.edits[r].cc[0];}
 }
 bool MaestroProcessor::editMidi(const std::function<bool(maestro::MidiEditorDocument&)>& edit){std::lock_guard<std::mutex> lock(modelMutex);if(!edit(document))return false;syncEdits();return true;}
 bool MaestroProcessor::startPreview(){
@@ -89,13 +93,14 @@ bool MaestroProcessor::exportMidi(const juce::File& destination)const{
         if(meta.getNumEvents()==0){meta.addEvent(juce::MidiMessage::tempoMetaEvent(500000));meta.addEvent(juce::MidiMessage::timeSignatureMetaEvent(4,4));}
         file.addTrack(meta);
         for(size_t i=0;i<maestro::roles.size();++i){
-            const auto& r=maestro::roles[i];const auto& track=model.articulated[i];if(track.notes.empty()&&track.expression.empty()&&model.edits[i].cc[0].empty()&&model.edits[i].cc[1].empty()&&model.edits[i].cc[3].empty())continue;
+            const auto& r=maestro::roles[i];const auto& track=model.articulated[i];if(track.notes.empty()&&track.expression.empty()&&track.modulation.empty()&&model.edits[i].cc[0].empty()&&model.edits[i].cc[1].empty()&&model.edits[i].cc[3].empty())continue;
             juce::MidiMessageSequence seq;
             seq.addEvent(juce::MidiMessage::textMetaEvent(3,r.english));
             if(r.channel!=10)seq.addEvent(juce::MidiMessage::programChange(r.channel,r.program));
             for(auto k:track.switches){auto on=juce::MidiMessage::noteOn(r.channel,k.pitch,juce::uint8(80));on.setTimeStamp(k.tick);seq.addEvent(on);auto off=juce::MidiMessage::noteOff(r.channel,k.pitch);off.setTimeStamp(k.tick+k.duration);seq.addEvent(off);}
             for(auto cc:track.expression){auto msg=juce::MidiMessage::controllerEvent(r.channel,11,cc.value);msg.setTimeStamp(cc.tick);seq.addEvent(msg);}
-            for(size_t lane:{size_t(0),size_t(1),size_t(3)})for(auto cc:model.edits[i].cc[lane]){auto msg=juce::MidiMessage::controllerEvent(r.channel,maestro::editorControllers[lane],cc.value);msg.setTimeStamp(cc.tick);seq.addEvent(msg);}
+            for(auto cc:track.modulation){auto msg=juce::MidiMessage::controllerEvent(r.channel,1,cc.value);msg.setTimeStamp(cc.tick);seq.addEvent(msg);}
+            for(size_t lane:{size_t(1),size_t(3)})for(auto cc:model.edits[i].cc[lane]){auto msg=juce::MidiMessage::controllerEvent(r.channel,maestro::editorControllers[lane],cc.value);msg.setTimeStamp(cc.tick);seq.addEvent(msg);}
             for(auto item:track.notes){auto n=item.note;auto on=juce::MidiMessage::noteOn(r.channel,n.pitch,juce::uint8(n.velocity));on.setTimeStamp(n.tick);seq.addEvent(on);auto off=juce::MidiMessage::noteOff(r.channel,n.pitch);off.setTimeStamp(n.tick+n.duration);seq.addEvent(off);}
             seq.updateMatchedPairs();file.addTrack(seq);
         }
@@ -107,6 +112,8 @@ void MaestroProcessor::getStateInformation(juce::MemoryBlock& dest){
     std::lock_guard<std::mutex> lock(modelMutex);
     juce::XmlElement xml("MaestroSession");xml.setAttribute("schema",1);xml.setAttribute("style",int(model.settings.style));xml.setAttribute("intensity",model.settings.intensity);xml.setAttribute("density",model.settings.density);xml.setAttribute("variation",model.settings.variation);xml.setAttribute("french",model.french);xml.setAttribute("professional",model.professional);xml.setAttribute("name",model.name);xml.createNewChildElement("Source")->addTextElement(original.toBase64Encoding());xml.setAttribute("articulations",model.articulationSettings.enabled);xml.setAttribute("expressionCC11",model.articulationSettings.expression);
     auto* keys=xml.createNewChildElement("Keyswitches");for(size_t r=0;r<maestro::roles.size();++r)for(size_t a=0;a<maestro::articulationCount;++a){int pitch=model.articulationSettings.keys[r][a];if(pitch>=0){auto* k=keys->createNewChildElement("Key");k->setAttribute("role",int(r));k->setAttribute("art",int(a));k->setAttribute("pitch",pitch);}}
+    auto* perf=xml.createNewChildElement("Performance");perf->setAttribute("enabled",model.performance.enabled);perf->setAttribute("modulation",model.performance.modulation);perf->setAttribute("profile",int(model.performance.profile));perf->setAttribute("seed",int(model.performance.seed));
+    for(size_t r=0;r<maestro::roles.size();++r){auto* row=perf->createNewChildElement("Role");auto v=model.performance.role[r];row->setAttribute("id",int(r));row->setAttribute("dynamics",v.dynamics);row->setAttribute("timing",v.timing);row->setAttribute("phrasing",v.phrasing);}
     auto edits=document.encode();juce::MemoryBlock editBytes(edits.data(),edits.size());xml.createNewChildElement("MidiEdits")->addTextElement(editBytes.toBase64Encoding());
     rack->save(xml);copyXmlToBinary(xml,dest);
 }
@@ -120,6 +127,10 @@ void MaestroProcessor::setStateInformation(const void* data,int bytes){
     maestro::ArticulationSettings art;art.enabled=xml->getBoolAttribute("articulations",false);art.expression=xml->getBoolAttribute("expressionCC11",false);
     if(auto* keys=xml->getChildByName("Keyswitches"))for(auto* child=keys->getFirstChildElement();child!=nullptr;child=child->getNextElement()){if(!child->hasTagName("Key"))continue;int role=child->getIntAttribute("role",-1),type=child->getIntAttribute("art",-1);if(role>=0&&role<int(maestro::roles.size())&&type>=0&&type<int(maestro::articulationCount))maestro::setKeyswitch(art,size_t(role),maestro::Articulation(type),child->getIntAttribute("pitch",-1));}
     configureArticulations(art);
+    maestro::PerformanceSettings performance;performance.enabled=false; // Legacy sessions retain their output.
+    if(auto* perf=xml->getChildByName("Performance")){performance.enabled=perf->getBoolAttribute("enabled");performance.modulation=perf->getBoolAttribute("modulation");performance.profile=maestro::PerformanceProfile(std::clamp(perf->getIntAttribute("profile",1),0,2));performance.seed=uint32_t(std::clamp(perf->getIntAttribute("seed",1973),1,1000000));
+        for(auto* row=perf->getFirstChildElement();row;row=row->getNextElement()){int r=row->getIntAttribute("id",-1);if(row->hasTagName("Role")&&r>=0&&r<int(maestro::roles.size()))performance.role[size_t(r)]={row->getIntAttribute("dynamics",65),row->getIntAttribute("timing",25),row->getIntAttribute("phrasing",60)};}}
+    configurePerformance(performance);
     if(auto* edits=xml->getChildByName("MidiEdits")){juce::MemoryBlock editBytes;if(editBytes.fromBase64Encoding(edits->getAllSubText()))editMidi([&](auto& d){return d.restore(editBytes.getData(),editBytes.getSize());});}
     setFrench(xml->getBoolAttribute("french",true));rack->read(*xml);
 }

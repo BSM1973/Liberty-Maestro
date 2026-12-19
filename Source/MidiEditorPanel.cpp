@@ -43,7 +43,7 @@ void MidiEditorPanel::update(const MaestroProcessor::Snapshot& v){
     const auto& old=tracks[roleIndex()].notes;const auto& next=v.edits[roleIndex()].notes;
     if(old.size()!=next.size()||!std::equal(old.begin(),old.end(),next.begin(),[](auto a,auto b){return a.note.tick==b.note.tick&&a.note.pitch==b.note.pitch&&a.note.duration==b.note.duration;}))selected.clear();
     tracks=v.edits;ppq=v.piece.ppq;end=maestro::endTick(v.piece);bars=maestro::barGrid(v.piece);
-    for(size_t r=0;r<tracks.size();++r)autoCC[r]=v.articulated[r].expression;
+    for(size_t r=0;r<tracks.size();++r){autoCC[r]=v.articulated[r].expression;autoMod[r]=v.articulated[r].modulation;}
     canUndo=v.canUndo;canRedo=v.canRedo;if(languageChanged)translate();
     selected.erase(std::remove_if(selected.begin(),selected.end(),[&](size_t i){return i>=tracks[roleIndex()].notes.size();}),selected.end());
     updateWindow();updateControls();repaint();
@@ -82,7 +82,7 @@ juce::Rectangle<float> MidiEditorPanel::noteBox(const maestro::Note& n)const{
     return {roll.getX()+(n.tick-windowStart)*scale,roll.getY()+(range.high-n.pitch)*h+0.5f,std::max(1.f,n.duration*scale-0.8f),std::max(1.f,h-1.f)};
 }
 int MidiEditorPanel::hit(juce::Point<int> p)const{const auto& ns=tracks[roleIndex()].notes;for(size_t i=ns.size();i>0;--i)if(noteBox(ns[i-1].note).contains(p.toFloat()))return int(i-1);return -1;}
-const std::vector<maestro::ControllerPoint>& MidiEditorPanel::ccPoints()const{const auto& t=tracks[roleIndex()];auto l=laneIndex();return !t.ccEdited[l]&&l==2?autoCC[roleIndex()]:t.cc[l];}
+const std::vector<maestro::ControllerPoint>& MidiEditorPanel::ccPoints()const{const auto& t=tracks[roleIndex()];auto l=laneIndex();if(!t.ccEdited[l]){if(l==2)return autoCC[roleIndex()];if(l==0)return autoMod[roleIndex()];}return t.cc[l];}
 void MidiEditorPanel::paint(juce::Graphics& g){
     g.setColour(bg);g.fillRect(roll);g.fillRect(ccLane);
     auto range=maestro::editorRanges[roleIndex()];const int count=range.high-range.low+1;float h=float(roll.getHeight())/count;
