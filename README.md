@@ -1,4 +1,4 @@
-# LIBERTY MAESTRO — v0.13.0
+# LIBERTY MAESTRO — v0.14.0
 Liberty Music Software · Intelligent MIDI Orchestration Studio
 
 Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
@@ -89,6 +89,12 @@ Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
 - Added JUCE-native processor test (CTest on macOS and Windows): virtual playhead, 15 sample-rate/buffer combinations, MIDI pass-through and generated output, empty-rack audio silence, missing-transport cleanup, session round-trip, edited lock state, rack mix persistence, exact MIDI export parity, MusicXML parsing, invalid edit rejection.
 - Host simulator tests do not establish compatibility of the AU/VST3 wrapper inside real DAWs or the runtime of third-party instruments. See the physical checklist in docs/HostQualification.md.
 
+## Physical host qualification kit (v0.14)
+- Separate French-first FR/EN JUCE host application, Liberty Maestro Qualification, packaged beside the built plugin. It discovers the sibling VST3 or the registered macOS AU by manufacturer/subtype, checks that the binary is v0.14.0 and probes the actual wrapper (not the linked processor).
+- 20 configurations (44.1/48/96/192 kHz × 32/64/256/1024/2048 samples), 64 callbacks each. Empty-rack finite/silent audio, MIDI offset bounds, VST3 note-on/off pass-through, state capture and fresh-instance recall. Records callback timings as offline observations, not hardware or DAW latency. AU MIDI output is recorded but not required; availability depends on the host. Editor presence is checked, not visual layout.
+- JSON report contains OS, architecture, CPU, wrapper version, format, checks and per-case timing; saved on Desktop. CI runs the same VST3 probe and retains its report separately. AU registration and real DAW/audio-device tests remain physical tasks.
+- Qualification folder also contains French instructions and two original PPQ MIDI fixtures (format 0/1 with tempo and meter changes). No third-party instrument is loaded by the automated wrapper probe. Test physical Logic/Bitwig, device, hosting, visual layout and endurance separately before Master Approval.
+
 ## Build
 CMake 3.22+, C++17, Xcode or Visual Studio 2022 desktop C++ tools. JUCE is fetched at tag 8.0.6.
 ```sh
@@ -98,5 +104,5 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 For dependency-free engine tests: configure with `-DMAESTRO_BUILD_PLUGIN=OFF`.
 
-## Limits for v0.13
+## Limits for v0.14
 Full notation engraving, instrument-aware transposition, and dedicated classical counterpoint rules remain future stages. Native compile and host testing must be verified by CI and physical tests. No installer or Apple notarization in this stage. JUCE licensing for commercial distribution must be covered by Liberty Music Software.

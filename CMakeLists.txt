@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(LibertyMaestro VERSION 0.13.0 LANGUAGES C CXX)
+project(LibertyMaestro VERSION 0.14.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -86,9 +86,33 @@ if(MAESTRO_BUILD_PLUGIN)
     add_custom_command(TARGET LibertyMaestro_${format} POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:MaestroScanner>" "$<TARGET_FILE_DIR:LibertyMaestro_${format}>")
   endforeach()
+  # Separate JUCE host: loads the produced wrapper, not the shared processor target.
+  juce_add_gui_app(MaestroQualification PRODUCT_NAME "Liberty Maestro Qualification"
+    COMPANY_NAME "Liberty Music Software" BUNDLE_ID "com.libertymusicsoftware.maestro.qualification")
+  target_sources(MaestroQualification PRIVATE Source/QualificationMain.cpp)
+  target_compile_definitions(MaestroQualification PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_PLUGINHOST_VST3=1 $<$<PLATFORM_ID:Darwin>:JUCE_PLUGINHOST_AU=1>)
+  target_link_libraries(MaestroQualification PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
+  add_dependencies(MaestroQualification LibertyMaestro_VST3)
+  set(qualification_dir "${CMAKE_BINARY_DIR}/LibertyMaestro_artefacts/$<CONFIG>/Qualification")
+  if(APPLE)
+    add_custom_command(TARGET MaestroQualification POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E make_directory "${qualification_dir}"
+      COMMAND ${CMAKE_COMMAND} -E copy_directory "$<TARGET_BUNDLE_DIR:MaestroQualification>" "${qualification_dir}/Liberty Maestro Qualification.app")
+  else()
+    add_custom_command(TARGET MaestroQualification POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E make_directory "${qualification_dir}"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:MaestroQualification>" "${qualification_dir}/Liberty Maestro Qualification.exe")
+  endif()
+  add_custom_command(TARGET MaestroQualification POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/docs/Qualification-FR.txt" "${qualification_dir}/Qualification-FR.txt")
+  add_test(NAME MaestroWrapperQualification COMMAND MaestroQualification --ci
+    "${CMAKE_BINARY_DIR}/LibertyMaestro_artefacts/$<CONFIG>/VST3/LIBERTY MAESTRO.vst3"
+    "${qualification_dir}/CI-wrapper-report.json")
+  set_tests_properties(MaestroWrapperQualification PROPERTIES TIMEOUT 180)
   if(MSVC)
     target_compile_options(LibertyMaestro PRIVATE /utf-8)
     target_compile_options(MaestroScanner PRIVATE /utf-8)
     target_compile_options(MaestroHostTests PRIVATE /utf-8)
+    target_compile_options(MaestroQualification PRIVATE /utf-8)
   endif()
 endif()

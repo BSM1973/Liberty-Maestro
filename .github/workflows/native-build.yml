@@ -25,10 +25,21 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.arch }}
       - name: Build
         run: cmake --build build --config Release --parallel 2
-      - name: Core and native host tests
+      - name: Core, native host and wrapper qualification tests
         run: ctest --test-dir build -C Release --output-on-failure
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Package physical qualification fixtures
+        run: python tools/generate_qualification_fixtures.py build/LibertyMaestro_artefacts/Release/Qualification
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Maestro-0.14-wrapper-report-${{ matrix.os }}
+          path: build/LibertyMaestro_artefacts/Release/Qualification/CI-wrapper-report.json
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
-          name: Maestro-0.13-${{ matrix.os }}
+          name: Maestro-0.14-${{ matrix.os }}
           path: build/LibertyMaestro_artefacts/Release/
           if-no-files-found: error
