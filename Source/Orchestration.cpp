@@ -66,7 +66,7 @@ Arrangement generate(const Piece& p, Settings st) {
         std::vector<Note> melody;
         for(auto n:active)if(n.tick>=t&&n.pitch>=low+7)melody.push_back(n);
         std::sort(melody.begin(),melody.end(),[](auto a,auto b){return a.tick!=b.tick?a.tick<b.tick:a.pitch>b.pitch;});
-        int last=-1;for(auto n:melody)if(n.tick!=last){last=n.tick;add(2,n.tick,pitchRange(n.pitch,60,88),n.duration*92/100,vel+7);}
+        int last=-1;for(auto n:melody)if(n.tick!=last){last=n.tick;add(2,n.tick,pitchRange(n.pitch,60,88),int(std::int64_t(n.duration)*92/100),vel+7);}
         if(!chamber&&(epic||bar%2==0||st.density>65))
             for(int i=0;i<std::min(3,voices);++i)add(1,t,pitchRange(chord[i],48,70),length*(epic?78:42)/100,vel+7);
         if(!chamber&&st.density>28&&(epic||bar%2==1))

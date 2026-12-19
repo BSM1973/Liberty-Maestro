@@ -20,6 +20,7 @@ int main(){
     Piece invalid=p;invalid.notes[0].pitch=128;check(!valid(invalid),"invalid pitch");check(generate(invalid,{} )[0].empty(),"invalid source rejected");
     Piece odd=p;odd.meters={{0,3,4},{1440,5,4}};auto g=barGrid(odd);check(g[1]==1440&&g[2]==3840,"meter transition");
     Piece rest;rest.notes={{1920,480,60,90}};auto a=generate(rest,{});check(!a[0].empty()&&a[0][0].tick==1920,"rest preserved");
+    Piece longNote;longNote.ppq=32767;longNote.notes={{0,90000000,48,70},{0,90000000,72,90}};auto longResult=generate(longNote,{Style::Chamber,65,20,0});check(!longResult[2].empty()&&longResult[2][0].duration==82800000,"long-note duration uses 64-bit arithmetic");
     std::cout<<"All core tests passed\n";return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }
