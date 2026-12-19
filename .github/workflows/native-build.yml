@@ -29,6 +29,6 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure
       - uses: actions/upload-artifact@v4
         with:
-          name: Maestro-0.4-${{ matrix.os }}
+          name: Maestro-0.5-${{ matrix.os }}
           path: build/LibertyMaestro_artefacts/Release/
           if-no-files-found: error

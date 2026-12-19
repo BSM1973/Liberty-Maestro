@@ -12,16 +12,20 @@ private:
     void translate();
     void chooseFile(bool exportFile);
     void paintAnalysis(juce::Graphics&);
+    void paintArticulations(juce::Graphics&);
+    void refreshMapping();
+    void updateArticulationControls();
     juce::String keyLabel(const maestro::KeyEstimate&) const;
     juce::String chordLabel(const maestro::ChordSpan&) const;
-    bool showingAnalysis=false;
+    
     juce::String tr(const char* fr,const char* en)const;
     MaestroProcessor& processor;
     MaestroProcessor::Snapshot view;
     juce::LookAndFeel_V4 theme;
-    juce::TextButton importButton, demoButton, generateButton, exportButton, analysisButton;
-    juce::ComboBox language, style, engine;
-    juce::Slider intensity,density,variation;
+    juce::TextButton importButton, demoButton, generateButton, exportButton, applyKey;
+    juce::ToggleButton artEnabled, expressionEnabled;
+    juce::ComboBox language, style, engine, page, mapRole, mapArt;
+    juce::Slider intensity,density,variation,mapNote;
     juce::Label styleLabel,intensityLabel,densityLabel,variationLabel,status;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> score;
