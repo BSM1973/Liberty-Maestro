@@ -1,4 +1,4 @@
-# LIBERTY MAESTRO — v0.11.0
+# LIBERTY MAESTRO — v0.12.0
 Liberty Music Software · Intelligent MIDI Orchestration Studio
 
 Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
@@ -73,6 +73,14 @@ Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
 - Rack snapshots retain each slot's instrument descriptor, state (maximum 8 MiB each), gain/pan/mute/solo and MIDI channel, including empty slots. Preset save fails rather than silently dropping oversized hosted state. Rack recalls leave instruments pending manual Restore; no third-party code auto-loaded. Libraries and plugin binaries are not embedded.
 - Strict versioned binary parameter codec inside a bounded XML envelope; reject invalid scopes, duplicate or unsafe keyswitches, malformed values, invalid rack slots, oversize files and DTD/entity declarations before application. Atomic file replacement via JUCE. Independent tests cover codec and presets/locked edits; real native file-dialog and hosted instrument restoration still require physical testing.
 
+## Premium UI & professional workflow (v0.12)
+- Nine permanent bilingual navigation tabs; context-specific orchestration inspector and full-width editors elsewhere. Unified source/import/export/language header and persistent preview/stop/DAW route/status footer.
+- Original graphite/copper visual theme, rounded controls and menus, keyboard focus feedback, readable enabled/disabled states and tooltips. French default, English selectable; native standalone fullscreen control.
+- Piano Roll now provides a measure ruler, pitch zoom (all, 24 or 12 semitones), vertical navigation, note labels, velocity colors and selection count. Pitch scrolling and Shift-wheel time navigation use the same coordinate system as note editing.
+- Instrument rack with per-family selection, direct mute/solo, channel/gain/pan readouts, loaded/pending indicators and double-click to open the hosted instrument editor.
+- Responsive geometry verified by 224 automated configurations for host and standalone, with/without inspector. Minimum editor 850 × 600, default 1120 × 700. Actual display scaling, native popups, fullscreen and readability on a physical 13-inch screen remain to be verified.
+- Existing MIDI engines, rack audio rendering, preset format, DAW scheduling and export behavior are unchanged.
+
 ## Build
 CMake 3.22+, C++17, Xcode or Visual Studio 2022 desktop C++ tools. JUCE is fetched at tag 8.0.6.
 ```sh
@@ -82,5 +90,5 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 For dependency-free engine tests: configure with `-DMAESTRO_BUILD_PLUGIN=OFF`.
 
-## Limits for v0.11
+## Limits for v0.12
 Full notation engraving, instrument-aware transposition, and dedicated classical counterpoint rules remain future stages. Native compile and host testing must be verified by CI and physical tests. No installer or Apple notarization in this stage. JUCE licensing for commercial distribution must be covered by Liberty Music Software.

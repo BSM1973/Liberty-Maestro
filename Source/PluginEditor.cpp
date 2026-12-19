@@ -1,25 +1,27 @@
 #include "PluginEditor.h"
 #include <algorithm>
+#include <cmath>
 namespace {
 const auto background=juce::Colour(0xff10151d), panel=juce::Colour(0xff19232f), border=juce::Colour(0xff354453), copper=juce::Colour(0xffe7ad72), muted=juce::Colour(0xffa4b3c3);
 const std::array<juce::Colour,7> colours{{juce::Colour(0xff83b5df),juce::Colour(0xffd8a16c),juce::Colour(0xff83c8ad),juce::Colour(0xffb3a5dc),juce::Colour(0xff77a7af),juce::Colour(0xffd58382),juce::Colour(0xffc6be76)}};
 juce::String utf(const char* s){return juce::String::fromUTF8(s);}
+juce::Rectangle<int> box(maestro::ui::Rect r){return {r.x,r.y,r.w,r.h};}
 }
 MaestroEditor::MaestroEditor(MaestroProcessor& p):AudioProcessorEditor(p),processor(p),midiPanel(p),instrumentPanel(p),performancePanel(p),dawPanel(p),scorePanel(p),presetPanel(p){
-    theme.setColour(juce::TextButton::buttonColourId,panel);theme.setColour(juce::TextButton::textColourOffId,juce::Colours::white);
-    theme.setColour(juce::ComboBox::backgroundColourId,panel);theme.setColour(juce::ComboBox::outlineColourId,border);theme.setColour(juce::ComboBox::textColourId,juce::Colours::white);
-    theme.setColour(juce::PopupMenu::backgroundColourId,panel);theme.setColour(juce::PopupMenu::highlightedBackgroundColourId,copper.darker());
-    theme.setColour(juce::Slider::trackColourId,copper);theme.setColour(juce::Slider::thumbColourId,copper);theme.setColour(juce::Slider::backgroundColourId,border);
-    setLookAndFeel(&theme);addAndMakeVisible(midiPanel);addAndMakeVisible(instrumentPanel);addAndMakeVisible(performancePanel);addAndMakeVisible(dawPanel);addAndMakeVisible(scorePanel);addAndMakeVisible(presetPanel);midiPanel.changed=[this]{refresh();};performancePanel.changed=[this]{refresh();};dawPanel.changed=[this]{refresh();};presetPanel.changed=[this]{refresh();};
-    for(auto* b:{&importButton,&demoButton,&generateButton,&exportButton,&applyKey})addAndMakeVisible(*b);
+    setLookAndFeel(&theme);tooltips=std::make_unique<juce::TooltipWindow>(this,650);addAndMakeVisible(midiPanel);addAndMakeVisible(instrumentPanel);addAndMakeVisible(performancePanel);addAndMakeVisible(dawPanel);addAndMakeVisible(scorePanel);addAndMakeVisible(presetPanel);midiPanel.changed=[this]{refresh();};performancePanel.changed=[this]{refresh();};dawPanel.changed=[this]{refresh();};presetPanel.changed=[this]{refresh();};
+    for(auto* b:{&importButton,&demoButton,&generateButton,&exportButton,&applyKey,&playButton,&stopButton,&fullScreen})addAndMakeVisible(*b);
     generateButton.setColour(juce::TextButton::buttonColourId,copper);generateButton.setColour(juce::TextButton::textColourOffId,background);
-    for(auto* c:{&language,&style,&engine,&page,&mapRole,&mapArt})addAndMakeVisible(*c);
+    for(auto* c:{&language,&style,&engine,&mapRole,&mapArt})addAndMakeVisible(*c);
+    standalone=processor.wrapperType==juce::AudioProcessor::wrapperType_Standalone;fullScreen.setVisible(standalone);
+    for(size_t i=0;i<navigation.size();++i){auto& tab=navigation[i];addAndMakeVisible(tab);tab.onClick=[this,i]{navigate(int(i)+1);};}
     language.addItem("FR",1);language.addItem("EN",2);
     for(auto* s:{&intensity,&density,&variation}){addAndMakeVisible(*s);s->setSliderStyle(juce::Slider::LinearHorizontal);s->setTextBoxStyle(juce::Slider::TextBoxRight,false,48,24);s->setRange(0,100,1);s->setTextValueSuffix(" %");}
-    for(auto* l:{&styleLabel,&intensityLabel,&densityLabel,&variationLabel,&status}){addAndMakeVisible(*l);l->setColour(juce::Label::textColourId,muted);}
+    for(auto* l:{&styleLabel,&intensityLabel,&densityLabel,&variationLabel,&status,&transportLabel}){addAndMakeVisible(*l);l->setColour(juce::Label::textColourId,muted);}
     addAndMakeVisible(artEnabled);addAndMakeVisible(expressionEnabled);addAndMakeVisible(mapNote);
     mapNote.setSliderStyle(juce::Slider::LinearHorizontal);mapNote.setRange(-1,127,1);mapNote.setTextBoxStyle(juce::Slider::TextBoxRight,false,44,24);
-    page.onChange=[this]{updateArticulationControls();midiPanel.update(view);repaint();};
+    playButton.onClick=[this]{if(!processor.startPreview())status.setText(tr("Préécoute : charger un instrument et désactiver la synchro DAW","Preview: load an instrument and disable DAW sync"),juce::dontSendNotification);timerCallback();};
+    stopButton.onClick=[this]{processor.rack->stop();timerCallback();};
+    fullScreen.onClick=[this]{toggleFullScreen();};
     mapRole.onChange=[this]{refreshMapping();repaint();};mapArt.onChange=[this]{refreshMapping();repaint();};
     artEnabled.onClick=[this]{auto settings=view.articulationSettings;settings.enabled=artEnabled.getToggleState();processor.configureArticulations(settings);refresh();};
     expressionEnabled.onClick=[this]{auto settings=view.articulationSettings;settings.expression=expressionEnabled.getToggleState();processor.configureArticulations(settings);refresh();};
@@ -31,19 +33,22 @@ MaestroEditor::MaestroEditor(MaestroProcessor& p):AudioProcessorEditor(p),proces
     generateButton.onClick=[this]{processor.regenerate({maestro::Style(std::max(0,style.getSelectedId()-1)),int(intensity.getValue()),int(density.getValue()),int(variation.getValue())},engine.getSelectedId()!=2);refresh();status.setText(tr("Orchestration générée","Orchestration generated"),juce::dontSendNotification);};
     engine.onChange=[this]{generateButton.onClick();};
     language.onChange=[this]{processor.setFrench(language.getSelectedId()==1);view.french=language.getSelectedId()==1;translate();midiPanel.update(view);instrumentPanel.updateLanguage(view.french);performancePanel.update(view);dawPanel.update(view);scorePanel.update(view);presetPanel.updateLanguage(view.french);repaint();};
-    view=processor.snapshot();refresh();setResizable(true,true);setResizeLimits(850,600,1700,1100);setSize(1120,680);
+    view=processor.snapshot();refresh();setResizable(true,true);setResizeLimits(850,600,2560,1600);setSize(1120,700);startTimerHz(4);timerCallback();
 }
 juce::String MaestroEditor::tr(const char* fr,const char* en) const{return utf(view.french?fr:en);}
 void MaestroEditor::translate(){
     importButton.setButtonText(tr("Importer MIDI","Import MIDI"));demoButton.setButtonText(tr("Démo","Demo"));generateButton.setButtonText(tr("Orchestrer","Orchestrate"));exportButton.setButtonText(tr("Exporter MIDI","Export MIDI"));
-    const int selectedPage=page.getSelectedId();page.clear(juce::dontSendNotification);page.addItem(tr("Orchestration","Orchestration"),1);page.addItem(tr("Analyse MIDI","MIDI Analysis"),2);page.addItem(tr("Articulations","Articulations"),3);page.addItem("Piano Roll",4);page.addItem(tr("Instruments","Instruments"),5);page.addItem(tr("Expression","Expression"),6);page.addItem("DAW",7);page.addItem(tr("Partition / Export","Score / Export"),8);page.addItem("Presets",9);page.setSelectedId(selectedPage>0?selectedPage:1,juce::dontSendNotification);
+    const char* tabsFr[]={"Orchestre","Analyse","Articulations","Piano Roll","Rack","Expression","DAW","Partition","Presets"};
+    const char* tabsEn[]={"Orchestra","Analysis","Articulations","Piano Roll","Rack","Expression","DAW","Score","Presets"};
+    for(size_t i=0;i<navigation.size();++i){navigation[i].setButtonText(tr(tabsFr[i],tabsEn[i]));navigation[i].setToggleState(activePage==int(i)+1,juce::dontSendNotification);}
+    playButton.setButtonText(tr("Écouter","Preview"));stopButton.setButtonText(tr("Arrêt","Stop"));fullScreen.setButtonText(tr("Plein écran","Full screen"));fullScreen.setTooltip(tr("Plein écran / fenêtre","Fullscreen / window"));
     const int selectedRole=mapRole.getSelectedId();mapRole.clear(juce::dontSendNotification);for(size_t i=0;i<maestro::roles.size();++i)if(i!=5)mapRole.addItem(utf(view.french?maestro::roles[i].french:maestro::roles[i].english),int(i)+1);mapRole.setSelectedId(selectedRole>0?selectedRole:1,juce::dontSendNotification);
     const int selectedArt=mapArt.getSelectedId();mapArt.clear(juce::dontSendNotification);for(size_t i=0;i<maestro::articulationCount;++i)mapArt.addItem(utf(maestro::articulationName(maestro::Articulation(i),view.french)),int(i)+1);mapArt.setSelectedId(selectedArt>0?selectedArt:1,juce::dontSendNotification);
     artEnabled.setButtonText(tr("Articulations actives","Articulations on"));expressionEnabled.setButtonText(tr("Expression CC11","CC11 expression"));applyKey.setButtonText(tr("Appliquer","Apply"));refreshMapping();updateArticulationControls();
     const int selectedEngine=engine.getSelectedId();engine.clear(juce::dontSendNotification);engine.addItem(tr("Moteur Pro","Pro Engine"),1);engine.addItem(tr("Classique","Classic Engine"),2);engine.setSelectedId(selectedEngine>0?selectedEngine:(view.professional?1:2),juce::dontSendNotification);
     styleLabel.setText(tr("Style","Style"),juce::dontSendNotification);intensityLabel.setText(tr("Intensité","Intensity"),juce::dontSendNotification);densityLabel.setText(tr("Densité","Density"),juce::dontSendNotification);variationLabel.setText(tr("Variation rythmique","Rhythmic variation"),juce::dontSendNotification);
     const int selected=style.getSelectedId();style.clear(juce::dontSendNotification);style.addItem(tr("Cinématique","Cinematic"),1);style.addItem(tr("Chambre","Chamber"),2);style.addItem(tr("Épique","Epic"),3);style.addItem(tr("Hybride","Hybrid"),4);style.setSelectedId(selected>0?selected:int(view.settings.style)+1,juce::dontSendNotification);
-    status.setText(tr("Prêt — onglet Instruments pour la préécoute","Ready — Instruments page for preview"),juce::dontSendNotification);
+    if(status.getText().isEmpty())status.setText(tr("Prêt","Ready"),juce::dontSendNotification);
 }
 void MaestroEditor::refresh(){
     view=processor.snapshot();language.setSelectedId(view.french?1:2,juce::dontSendNotification);
@@ -63,34 +68,46 @@ void MaestroEditor::chooseFile(bool exporting){
         safe->chooser.reset();
     });
 }
+void MaestroEditor::navigate(int p){
+    activePage=std::clamp(p,1,9);for(size_t i=0;i<navigation.size();++i)navigation[i].setToggleState(activePage==int(i)+1,juce::dontSendNotification);
+    updateArticulationControls();resized();repaint();
+}
+void MaestroEditor::timerCallback(){
+    const bool local=processor.rack->isPlaying();auto h=processor.dawStatus();bool sync=view.daw.route!=maestro::DawRoute::Off;
+    playButton.setEnabled(!sync&&!local);stopButton.setEnabled(local);
+    juce::String message=sync?(h.valid?(h.playing?tr("DAW lecture","DAW playing"):tr("DAW arrêt","DAW stopped")):tr("DAW indisponible","DAW unavailable")):(local?tr("Préécoute active","Preview playing"):tr("Préécoute libre","Free preview"));
+    transportLabel.setText(message,juce::dontSendNotification);
+}
+void MaestroEditor::toggleFullScreen(){
+    if(!standalone)return;
+    if(auto* w=dynamic_cast<juce::ResizableWindow*>(getTopLevelComponent()))w->setFullScreen(!w->isFullScreen());
+    else status.setText(tr("Fenêtre autonome indisponible","Standalone window unavailable"),juce::dontSendNotification);
+}
 void MaestroEditor::resized(){
-    auto area=getLocalBounds().reduced(18);auto header=area.removeFromTop(52);auto controls=header.removeFromRight(332);language.setBounds(controls.removeFromRight(54).reduced(3,8));importButton.setBounds(controls.removeFromRight(135).reduced(3,8));demoButton.setBounds(controls.removeFromRight(80).reduced(3,8));
-    auto bottom=area.removeFromBottom(42);exportButton.setBounds(bottom.removeFromRight(170).reduced(4,3));status.setBounds(bottom.reduced(4,3));area.removeFromTop(12);area.removeFromBottom(12);
-    auto sidebar=area.removeFromLeft(235).reduced(12);sidebar.removeFromTop(112);
-    styleLabel.setBounds(sidebar.removeFromTop(23));style.setBounds(sidebar.removeFromTop(33));sidebar.removeFromTop(12);
-    for(auto pair:{std::pair<juce::Label*,juce::Slider*>{&intensityLabel,&intensity},{&densityLabel,&density},{&variationLabel,&variation}}){pair.first->setBounds(sidebar.removeFromTop(22));pair.second->setBounds(sidebar.removeFromTop(31));sidebar.removeFromTop(9);}
-    generateButton.setBounds(sidebar.removeFromTop(40).reduced(0,2));area.removeFromLeft(10);score=area.reduced(2);page.setBounds(score.getRight()-144,score.getY()+5,133,29);engine.setBounds(score.getRight()-281,score.getY()+5,128,29);
-    auto row=score.reduced(12,0);row.removeFromTop(41);auto toggles=row.removeFromTop(29);artEnabled.setBounds(toggles.removeFromLeft(173));expressionEnabled.setBounds(toggles.removeFromLeft(160));
-    row.removeFromTop(24);auto mapping=row.removeFromTop(30);mapRole.setBounds(mapping.removeFromLeft(116).reduced(2,1));mapArt.setBounds(mapping.removeFromLeft(120).reduced(2,1));mapNote.setBounds(mapping.removeFromLeft(124).reduced(2,1));applyKey.setBounds(mapping.removeFromLeft(92).reduced(2,1));midiPanel.setBounds(score.withTrimmedTop(39).reduced(7));instrumentPanel.setBounds(score.withTrimmedTop(39).reduced(7));performancePanel.setBounds(score.withTrimmedTop(39).reduced(7));dawPanel.setBounds(score.withTrimmedTop(39).reduced(7));scorePanel.setBounds(score.withTrimmedTop(39).reduced(7));presetPanel.setBounds(score.withTrimmedTop(39).reduced(7));
+    layout=maestro::ui::mainLayout(getWidth(),getHeight(),activePage==1,standalone);
+    importButton.setBounds(box(layout.importMidi));demoButton.setBounds(box(layout.demo));exportButton.setBounds(box(layout.exportMidi));language.setBounds(box(layout.language));fullScreen.setBounds(box(layout.fullScreen));
+    for(size_t i=0;i<navigation.size();++i)navigation[i].setBounds(box(layout.tabs[i]));
+    playButton.setBounds(box(layout.play));stopButton.setBounds(box(layout.stop));transportLabel.setBounds(box(layout.transport));status.setBounds(box(layout.status));
+    auto& controls=layout.inspectorControls;styleLabel.setBounds(box(controls[0]));style.setBounds(box(controls[1]));engine.setBounds(box(controls[2]));intensityLabel.setBounds(box(controls[3]));intensity.setBounds(box(controls[4]));densityLabel.setBounds(box(controls[5]));density.setBounds(box(controls[6]));variationLabel.setBounds(box(controls[7]));variation.setBounds(box(controls[8]));generateButton.setBounds(box(controls[9]));
+    score=box(layout.body);auto row=score.reduced(5,0);auto toggles=row.removeFromTop(31);artEnabled.setBounds(toggles.removeFromLeft(210));expressionEnabled.setBounds(toggles.removeFromLeft(180));row.removeFromTop(24);auto mapping=row.removeFromTop(30);mapRole.setBounds(mapping.removeFromLeft(136).reduced(2,1));mapArt.setBounds(mapping.removeFromLeft(140).reduced(2,1));mapNote.setBounds(mapping.removeFromLeft(142).reduced(2,1));applyKey.setBounds(mapping.removeFromLeft(100).reduced(2,1));
+    for(auto* c:{static_cast<juce::Component*>(&midiPanel),static_cast<juce::Component*>(&instrumentPanel),static_cast<juce::Component*>(&performancePanel),static_cast<juce::Component*>(&dawPanel),static_cast<juce::Component*>(&scorePanel),static_cast<juce::Component*>(&presetPanel)})c->setBounds(score);
 }
 void MaestroEditor::paint(juce::Graphics& g){
-    g.fillAll(background);g.setColour(copper);g.setFont(juce::FontOptions(24.0f,juce::Font::bold));g.drawText("LIBERTY MAESTRO",24,18,390,31,juce::Justification::centredLeft);
-    g.setColour(muted);g.setFont(juce::FontOptions(11.0f));g.drawText("LIBERTY MUSIC SOFTWARE  /  v0.11",25,49,360,16,juce::Justification::centredLeft);
-    auto side=juce::Rectangle<int>(18,82,235,getHeight()-154);g.setColour(panel);g.fillRoundedRectangle(side.toFloat(),8);g.setColour(muted);g.setFont(juce::FontOptions(13.f,juce::Font::bold));g.drawText(tr("COMPOSITION SOURCE","SOURCE COMPOSITION"),30,94,211,22,juce::Justification::centredLeft);
-    g.setColour(juce::Colours::white);g.setFont(juce::FontOptions(15.f));g.drawFittedText(view.name,30,119,205,36,juce::Justification::centredLeft,2);
-    g.setColour(muted);g.setFont(juce::FontOptions(12.f));g.drawText(juce::String(int(view.piece.notes.size()))+" notes  •  "+juce::String(view.piece.ppq)+" PPQ",30,159,205,20,juce::Justification::centredLeft);
-    if(page.getSelectedId()==2){paintAnalysis(g);return;}
-    if(page.getSelectedId()==3){paintArticulations(g);return;}
-    if(page.getSelectedId()==9){g.setColour(panel);g.fillRoundedRectangle(score.toFloat(),8);auto title=score.withHeight(39).withTrimmedRight(289).reduced(13,0);g.setColour(juce::Colours::white);g.setFont(juce::FontOptions(17.f,juce::Font::bold));g.drawFittedText(tr("Bibliothèque de presets","Preset library"),title,juce::Justification::centredLeft,1);return;}
-    if(page.getSelectedId()==8){g.setColour(panel);g.fillRoundedRectangle(score.toFloat(),8);auto title=score.withHeight(39).withTrimmedRight(289).reduced(13,0);g.setColour(juce::Colours::white);g.setFont(juce::FontOptions(17.f,juce::Font::bold));g.drawFittedText(tr("Partition / Export","Score / Export"),title,juce::Justification::centredLeft,1);return;}
-    if(page.getSelectedId()==7){g.setColour(panel);g.fillRoundedRectangle(score.toFloat(),8);auto title=score.withHeight(39).withTrimmedRight(289).reduced(13,0);g.setColour(juce::Colours::white);g.setFont(juce::FontOptions(17.f,juce::Font::bold));g.drawFittedText(tr("Synchronisation DAW","DAW synchronization"),title,juce::Justification::centredLeft,1);return;}
-    if(page.getSelectedId()==6){g.setColour(panel);g.fillRoundedRectangle(score.toFloat(),8);auto title=score.withHeight(39).withTrimmedRight(289).reduced(13,0);g.setColour(juce::Colours::white);g.setFont(juce::FontOptions(17.f,juce::Font::bold));g.drawFittedText(tr("Expression cinématique","Cinematic expression"),title,juce::Justification::centredLeft,1);return;}
-    if(page.getSelectedId()==5){g.setColour(panel);g.fillRoundedRectangle(score.toFloat(),8);auto title=score.withHeight(39).withTrimmedRight(289).reduced(13,0);g.setColour(juce::Colours::white);g.setFont(juce::FontOptions(17.f,juce::Font::bold));g.drawText(tr("Instruments","Instruments"),title,juce::Justification::centredLeft);return;}
-    if(page.getSelectedId()==4){g.setColour(panel);g.fillRoundedRectangle(score.toFloat(),8);auto title=score.withHeight(39).withTrimmedRight(289).reduced(13,0);g.setColour(juce::Colours::white);g.setFont(juce::FontOptions(17.f,juce::Font::bold));g.drawText("Piano Roll",title,juce::Justification::centredLeft);return;}
-    auto timeline=score;g.setColour(panel);g.fillRoundedRectangle(timeline.toFloat(),8);auto title=timeline.removeFromTop(39);title.removeFromRight(289);g.setColour(juce::Colours::white);g.setFont(juce::FontOptions(17.f,juce::Font::bold));g.drawText(tr("Partition orchestrale","Orchestral score"),title.reduced(13,0),juce::Justification::centredLeft);
+    g.fillAll(background);auto card=[&](maestro::ui::Rect r){if(r.w<=0||r.h<=0)return;g.setColour(panel);g.fillRoundedRectangle(box(r).toFloat(),7);g.setColour(border.withAlpha(.65f));g.drawRoundedRectangle(box(r).toFloat().reduced(.6f),7,1);};
+    card(layout.header);card(layout.navigation);card(layout.footer);card(layout.inspector);card(layout.content);
+    auto brand=box(layout.brand).reduced(7,2);g.setColour(copper);g.setFont(juce::FontOptions(20.f,juce::Font::bold));g.drawFittedText("LIBERTY MAESTRO",brand.removeFromTop(27),juce::Justification::centredLeft,1);
+    g.setColour(muted);g.setFont(juce::FontOptions(10.5f));g.drawFittedText("LIBERTY MUSIC SOFTWARE  /  v0.12",brand,juce::Justification::centredLeft,1);
+    auto source=box(layout.source).reduced(5,2);g.setColour(juce::Colours::white);g.setFont(juce::FontOptions(13.f,juce::Font::bold));g.drawFittedText(view.name,source.removeFromTop(24),juce::Justification::centredLeft,1);
+    g.setColour(muted);g.setFont(juce::FontOptions(11.f));g.drawFittedText(juce::String(int(view.piece.notes.size()))+" notes  •  "+juce::String(view.piece.ppq)+" PPQ",source,juce::Justification::centredLeft,1);
+    const char* titlesFr[]={"Orchestration","Analyse musicale","Articulations","Piano Roll","Rack orchestral","Expression cinématique","Synchronisation DAW","Partition / Export","Bibliothèque de presets"};
+    const char* titlesEn[]={"Orchestration","Musical analysis","Articulations","Piano Roll","Orchestral rack","Cinematic expression","DAW synchronization","Score / Export","Preset library"};
+    g.setColour(juce::Colours::white);g.setFont(juce::FontOptions(17.f,juce::Font::bold));g.drawFittedText(tr(titlesFr[activePage-1],titlesEn[activePage-1]),box(layout.title).reduced(5,0),juce::Justification::centredLeft,1);
+    if(activePage==2){paintAnalysis(g);return;}if(activePage==3){paintArticulations(g);return;}if(activePage!=1)return;
+    g.setColour(copper);g.setFont(juce::FontOptions(13.f,juce::Font::bold));g.drawFittedText(tr("PARAMÈTRES","SETTINGS"),box(layout.inspector).reduced(12,10).removeFromTop(20),juce::Justification::centredLeft,1);
+    auto timeline=score;
     auto grid=maestro::barGrid(view.piece);if(grid.size()<2)return;const float end=float(grid.back());auto ruler=timeline.removeFromTop(24);ruler.removeFromLeft(130);g.setFont(juce::FontOptions(10.f));g.setColour(muted);
     size_t interval=std::max<size_t>(1,(grid.size()+11)/12);
-    for(size_t i=0;i+1<grid.size();i+=interval){int x=ruler.getX()+int(ruler.getWidth()*grid[i]/end);g.drawText(juce::String(int(i+1)),x+3,ruler.getY(),28,22,juce::Justification::centredLeft);}
+    for(size_t i=0;i+1<grid.size()&&grid[i]<end;i+=interval){int x=ruler.getX()+int(ruler.getWidth()*grid[i]/end);g.drawText(juce::String(int(i+1)),x+3,ruler.getY(),28,22,juce::Justification::centredLeft);}
     for(size_t i=0;i<maestro::roles.size();++i){auto row=timeline.removeFromTop(timeline.getHeight()/int(maestro::roles.size()-i));g.setColour(border);g.drawHorizontalLine(row.getY(),float(row.getX()),float(row.getRight()));auto label=row.removeFromLeft(130);g.setColour(colours[i]);g.fillRoundedRectangle(float(label.getX()+9),float(label.getY()+9),4.f,float(std::max(1,label.getHeight()-18)),2.f);g.setFont(juce::FontOptions(13.f,juce::Font::bold));g.drawText(utf(view.french?maestro::roles[i].french:maestro::roles[i].english),label.reduced(21,0),juce::Justification::centredLeft);g.setColour(background);g.fillRect(row.reduced(1));g.setColour(border);for(size_t b=0;b+1<grid.size();b+=interval)g.drawVerticalLine(row.getX()+int(row.getWidth()*grid[b]/end),float(row.getY()),float(row.getBottom()));g.setColour(colours[i]);
         for(auto note:view.articulated[i].notes){auto n=note.note;float x=row.getX()+row.getWidth()*n.tick/end,w=std::max(1.0f,row.getWidth()*n.duration/end),y=row.getY()+3.f+(127-n.pitch)/127.f*(row.getHeight()-8.f);g.fillRoundedRectangle(x,y,w,3.f,1.f);}
     }
@@ -106,15 +123,14 @@ juce::String MaestroEditor::chordLabel(const maestro::ChordSpan& c)const {
     return s;
 }
 void MaestroEditor::paintAnalysis(juce::Graphics& g){
-    const auto& a=view.analysis;auto timeline=score;g.setColour(panel);g.fillRoundedRectangle(timeline.toFloat(),8);
-    auto title=timeline.removeFromTop(39);title.removeFromRight(289);g.setColour(juce::Colours::white);g.setFont(juce::FontOptions(17.f,juce::Font::bold));g.drawText(tr("Analyse musicale","Musical analysis"),title.reduced(13,0),juce::Justification::centredLeft);
+    const auto& a=view.analysis;auto timeline=score;
     auto summary=timeline.removeFromTop(34).reduced(12,1);g.setColour(copper);g.setFont(juce::FontOptions(13.f,juce::Font::bold));
     auto key=keyLabel(a.globalKey);if(a.globalKey.mode!=maestro::Mode::Unknown)key+="  ("+juce::String(int(a.globalKey.confidence*100))+" %)";
     g.drawFittedText(key+"   •   "+juce::String(int(a.phrases.size()))+tr(" phrases"," phrases"),summary,juce::Justification::centredLeft,1);
     if(!a.usable||a.end<=0)return;
     const auto end=float(a.end);auto ruler=timeline.removeFromTop(24);ruler.removeFromLeft(130);
     auto grid=maestro::barGrid(view.piece);g.setColour(muted);g.setFont(juce::FontOptions(10.f));size_t interval=std::max<size_t>(1,(grid.size()+11)/12);
-    for(size_t i=0;i+1<grid.size();i+=interval){int x=ruler.getX()+int(ruler.getWidth()*grid[i]/end);g.drawText(juce::String(int(i+1)),x+3,ruler.getY(),24,22,juce::Justification::centredLeft);}
+    for(size_t i=0;i+1<grid.size()&&grid[i]<end;i+=interval){int x=ruler.getX()+int(ruler.getWidth()*grid[i]/end);g.drawText(juce::String(int(i+1)),x+3,ruler.getY(),24,22,juce::Justification::centredLeft);}
     auto lane=[&](const juce::String& name,int remaining){
         auto row=timeline.removeFromTop(timeline.getHeight()/remaining);g.setColour(border);g.drawHorizontalLine(row.getY(),float(row.getX()),float(row.getRight()));auto label=row.removeFromLeft(130);g.setColour(muted);g.setFont(juce::FontOptions(12.f,juce::Font::bold));g.drawFittedText(name,label.reduced(12,0),juce::Justification::centredLeft,2);
         g.setColour(background);g.fillRect(row.reduced(1));g.setColour(border);for(size_t i=0;i+1<grid.size();i+=interval){const int x=row.getX()+int(row.getWidth()*grid[i]/end);g.drawVerticalLine(x,float(row.getY()),float(row.getBottom()));}return row;
@@ -140,15 +156,15 @@ void MaestroEditor::paintAnalysis(juce::Graphics& g){
     for(auto c:a.chords)if(c.root>=0){float x=tension.getX()+tension.getWidth()*c.start/end,w=std::max(1.f,tension.getWidth()*(c.end-c.start)/end-1.f),h=c.tension*(tension.getHeight()-8.f);g.setColour(colours[2].interpolatedWith(colours[5],c.tension));g.fillRect(x,float(tension.getBottom()-4)-h,w,h);}
 }
 void MaestroEditor::mouseDown(const juce::MouseEvent& event){
-    if(page.getSelectedId()==3){
-        auto r=score;r.removeFromTop(152);r.removeFromLeft(130);if(!r.contains(event.getPosition())||r.getWidth()<=0)return;
+    if(activePage==3){
+        auto r=score;r.removeFromTop(113);r.removeFromLeft(130);if(!r.contains(event.getPosition())||r.getWidth()<=0)return;
         int role=std::clamp((event.y-r.getY())*int(maestro::roles.size())/std::max(1,r.getHeight()),0,int(maestro::roles.size())-1);
         int tick=int(float(event.x-r.getX())/r.getWidth()*maestro::endTick(view.piece));const auto& track=view.articulated[size_t(role)];
         for(auto n:track.notes)if(n.note.tick<=tick&&tick<n.note.tick+n.note.duration){status.setText(utf(maestro::articulationName(n.articulation,view.french))+"  •  "+tr("Vélocité : ","Velocity: ")+juce::String(n.note.velocity),juce::dontSendNotification);return;}
         return;
     }
-    if(page.getSelectedId()!=2||!view.analysis.usable)return;
-    auto r=score;r.removeFromTop(97);r.removeFromLeft(130);
+    if(activePage!=2||!view.analysis.usable)return;
+    auto r=score;r.removeFromTop(58);r.removeFromLeft(130);
     if(!r.contains(event.getPosition())||r.getWidth()<=0)return;
     int tick=int(float(event.x-r.getX())/r.getWidth()*view.analysis.end);
     const auto& a=view.analysis;juce::String message=tr("Accord non déterminé","Chord undetermined");
@@ -161,10 +177,11 @@ void MaestroEditor::refreshMapping(){
     if(r>=0&&r<int(maestro::roles.size())&&a>=0&&a<int(maestro::articulationCount))mapNote.setValue(view.articulationSettings.keys[size_t(r)][size_t(a)],juce::dontSendNotification);
 }
 void MaestroEditor::updateArticulationControls(){
-    bool visible=page.getSelectedId()==3;artEnabled.setVisible(visible);expressionEnabled.setVisible(visible);mapRole.setVisible(visible);mapArt.setVisible(visible);mapNote.setVisible(visible);applyKey.setVisible(visible);midiPanel.setVisible(page.getSelectedId()==4);instrumentPanel.setVisible(page.getSelectedId()==5);performancePanel.setVisible(page.getSelectedId()==6);dawPanel.setVisible(page.getSelectedId()==7);scorePanel.setVisible(page.getSelectedId()==8);presetPanel.setVisible(page.getSelectedId()==9);
+    const bool orchestra=activePage==1;for(auto* c:{static_cast<juce::Component*>(&styleLabel),static_cast<juce::Component*>(&style),static_cast<juce::Component*>(&engine),static_cast<juce::Component*>(&intensityLabel),static_cast<juce::Component*>(&intensity),static_cast<juce::Component*>(&densityLabel),static_cast<juce::Component*>(&density),static_cast<juce::Component*>(&variationLabel),static_cast<juce::Component*>(&variation),static_cast<juce::Component*>(&generateButton)})c->setVisible(orchestra);
+    bool visible=activePage==3;artEnabled.setVisible(visible);expressionEnabled.setVisible(visible);mapRole.setVisible(visible);mapArt.setVisible(visible);mapNote.setVisible(visible);applyKey.setVisible(visible);midiPanel.setVisible(activePage==4);instrumentPanel.setVisible(activePage==5);performancePanel.setVisible(activePage==6);dawPanel.setVisible(activePage==7);scorePanel.setVisible(activePage==8);presetPanel.setVisible(activePage==9);
 }
 void MaestroEditor::paintArticulations(juce::Graphics& g){
-    auto timeline=score;g.setColour(panel);g.fillRoundedRectangle(timeline.toFloat(),8);auto title=timeline.removeFromTop(39);title.removeFromRight(289);g.setColour(juce::Colours::white);g.setFont(juce::FontOptions(17.f,juce::Font::bold));g.drawText(tr("Articulations","Articulations"),title.reduced(13,0),juce::Justification::centredLeft);
+    auto timeline=score;
     timeline.removeFromTop(31);auto hint=timeline.removeFromTop(24).reduced(13,0);g.setColour(muted);g.setFont(juce::FontOptions(11.f));g.drawFittedText(tr("Keyswitch MIDI (-1 = désactivé). Mapper Sustain pour activer les switches.","MIDI keyswitch (-1 = off). Map Sustain to enable switches."),hint,juce::Justification::centredLeft,1);
     timeline.removeFromTop(30);auto summary=timeline.removeFromTop(28).reduced(13,0);
     size_t switchCount=0,ccCount=0;for(const auto& track:view.articulated){switchCount+=track.switches.size();ccCount+=track.expression.size();}

@@ -1,11 +1,14 @@
 #include "InstrumentPanel.h"
 #include <algorithm>
-namespace {const auto bg=juce::Colour(0xff10151d),line=juce::Colour(0xff354453),gold=juce::Colour(0xffe7ad72),dim=juce::Colour(0xffa4b3c3);}
+#include <cmath>
+namespace {const auto bg=juce::Colour(0xff10151d),line=juce::Colour(0xff354453),gold=juce::Colour(0xffe7ad72),dim=juce::Colour(0xffa4b3c3);
+juce::Rectangle<int> box(maestro::ui::Rect r){return {r.x,r.y,r.w,r.h};}}
 InstrumentPanel::HostedWindow::HostedWindow(std::shared_ptr<juce::AudioPluginInstance> p,juce::AudioProcessorEditor* editor):DocumentWindow(p->getName(),bg,DocumentWindow::closeButton),plugin(std::move(p)){
     setUsingNativeTitleBar(true);setContentOwned(editor,true);setResizable(true,true);centreWithSize(std::max(320,editor->getWidth()),std::max(240,editor->getHeight()));setVisible(true);
 }
 InstrumentPanel::InstrumentPanel(MaestroProcessor& p):processor(p){
     for(auto* b:{&scan,&add,&stopScan,&retry,&load,&restore,&open,&remove,&play,&stop})addAndMakeVisible(*b);
+    for(size_t i=0;i<rowMute.size();++i){addAndMakeVisible(rowMute[i]);addAndMakeVisible(rowSolo[i]);rowMute[i].setButtonText("M");rowSolo[i].setButtonText("S");rowMute[i].setColour(juce::TextButton::buttonOnColourId,juce::Colour(0xffe6a16c));rowSolo[i].setColour(juce::TextButton::buttonOnColourId,juce::Colour(0xff83c8ad));rowMute[i].onClick=[this,i]{rowMix(i,false);};rowSolo[i].onClick=[this,i]{rowMix(i,true);};}
     for(auto* c:{&role,&catalog,&channel})addAndMakeVisible(*c);
     addAndMakeVisible(search);addAndMakeVisible(gain);addAndMakeVisible(pan);addAndMakeVisible(mute);addAndMakeVisible(solo);addAndMakeVisible(status);addAndMakeVisible(slotStatus);
     for(auto* l:{&status,&slotStatus}){l->setColour(juce::Label::textColourId,dim);l->setFont(juce::FontOptions(11.f));}
@@ -17,7 +20,7 @@ InstrumentPanel::InstrumentPanel(MaestroProcessor& p):processor(p){
     search.onTextChange=[this]{updateCatalog();};role.onChange=[this]{processor.rack->audition(selectedRole());updateSlot();};
     load.onClick=[this]{int i=catalog.getSelectedId()-1;if(i>=0&&i<int(shown.size())){auto r=selectedRole();windows[r].reset();processor.rack->load(r,shown[size_t(i)]);updateSlot();}};
     restore.onClick=[this]{windows[selectedRole()].reset();processor.rack->restore(selectedRole());updateSlot();};
-    open.onClick=[this]{auto r=selectedRole();if(windows[r]){windows[r]->setVisible(true);windows[r]->toFront(true);return;}auto instance=processor.rack->instance(r);if(instance&&instance->hasEditor())if(auto* e=instance->createEditorIfNeeded())windows[r]=std::make_unique<HostedWindow>(instance,e);};
+    open.onClick=[this]{openSelected();};
     remove.onClick=[this]{auto r=selectedRole();windows[r].reset();processor.rack->unload(r);updateSlot();};
     play.onClick=[this]{if(!processor.startPreview())slotStatus.setText(tr("Préécoute : charger un instrument et désactiver la synchro DAW","Preview: load an instrument and disable DAW sync"),juce::dontSendNotification);};stop.onClick=[this]{processor.rack->stop();};
     gain.onValueChange=[this]{applyMix();};pan.onValueChange=[this]{applyMix();};mute.onClick=[this]{applyMix();};solo.onClick=[this]{applyMix();};channel.onChange=[this]{applyMix();};
@@ -25,11 +28,22 @@ InstrumentPanel::InstrumentPanel(MaestroProcessor& p):processor(p){
 }
 InstrumentPanel::~InstrumentPanel(){stopTimer();chooser.reset();for(auto& w:windows)w.reset();}
 juce::String InstrumentPanel::tr(const char* fr,const char* en)const{return juce::String::fromUTF8(french?fr:en);}
+juce::String InstrumentPanel::localizedStatus(juce::String text)const{
+    const char* pairs[][2]={{"Loading","Chargement"},{"Ready","Prêt"},{"Render error","Erreur audio"},{"Load failed","Échec"},{"Quarantined","En quarantaine"},{"State too large","État trop volumineux"},{"Restore required","Restaurer"},{"Listing","Inventaire"},{"Scan failed","Analyse échouée"},{"Scanner helper missing","Scanner absent"},{"Scan finished","Terminé"},{"Cancelled","Annulé"}};
+    for(const auto& pair:pairs){
+        auto prefix=juce::String::fromUTF8(pair[0])+" / "+juce::String::fromUTF8(pair[1]);
+        if(text.startsWith(prefix)){text=tr(pair[1],pair[0])+text.substring(prefix.length());if(french)text=text.replace(" quarantined",tr(" en quarantaine"," quarantined")).replace(" skipped",tr(" ignorés"," skipped"));return text;}
+    }
+    if(text=="Unsupported: MIDI instrument, mono/stereo output required")return tr("Instrument MIDI avec sortie mono/stéréo requis","Unsupported: MIDI instrument, mono/stereo output required");
+    if(text=="Unsupported saved bus layout")return tr("Configuration de bus enregistrée incompatible","Unsupported saved bus layout");
+    return text;
+}
 size_t InstrumentPanel::selectedRole()const{return size_t(std::clamp(role.getSelectedId()-1,0,int(maestro::roles.size())-1));}
 void InstrumentPanel::updateLanguage(bool f){if(french!=f){french=f;translate();updateSlot();repaint();}}
 void InstrumentPanel::translate(){
     scan.setButtonText(tr("Scanner","Scan"));add.setButtonText("+ VST3");stopScan.setButtonText(tr("Annuler","Cancel"));retry.setButtonText(tr("Réessayer","Retry skipped"));
     load.setButtonText(tr("Charger","Load"));restore.setButtonText(tr("Restaurer","Restore"));open.setButtonText(tr("Ouvrir","Open"));remove.setButtonText(tr("Retirer","Remove"));play.setButtonText(tr("Écouter","Preview"));stop.setButtonText(tr("Arrêt","Stop"));mute.setButtonText("M");solo.setButtonText("S");
+    for(size_t i=0;i<rowMute.size();++i){rowMute[i].setTooltip(tr("Muet","Mute"));rowSolo[i].setTooltip("Solo");}
     search.setTextToShowWhenEmpty(tr("Recherche instrument…","Search instrument…"),dim);
     int current=role.getSelectedId();role.clear(juce::dontSendNotification);for(size_t i=0;i<maestro::roles.size();++i)role.addItem(tr(maestro::roles[i].french,maestro::roles[i].english),int(i)+1);role.setSelectedId(current>0?current:1,juce::dontSendNotification);
 }
@@ -43,25 +57,39 @@ void InstrumentPanel::updateCatalog(){
 void InstrumentPanel::applyMix(){processor.rack->mix(selectedRole(),float(gain.getValue()/100),float(pan.getValue()/100),mute.getToggleState(),solo.getToggleState(),std::max(1,channel.getSelectedId()));}
 void InstrumentPanel::updateSlot(){
     info=processor.rack->info();auto r=selectedRole();auto s=info[r];gain.setValue(s.gain*100,juce::dontSendNotification);pan.setValue(s.pan*100,juce::dontSendNotification);mute.setToggleState(s.mute,juce::dontSendNotification);solo.setToggleState(s.solo,juce::dontSendNotification);channel.setSelectedId(s.channel,juce::dontSendNotification);
-    slotStatus.setText(s.name+"   "+s.status,juce::dontSendNotification);load.setEnabled(!s.loading&&!shown.empty());restore.setEnabled(s.pending&&!s.loading);open.setEnabled(s.loaded);remove.setEnabled(s.loaded||s.pending||s.loading);
+    for(size_t i=0;i<info.size();++i){rowMute[i].setToggleState(info[i].mute,juce::dontSendNotification);rowSolo[i].setToggleState(info[i].solo,juce::dontSendNotification);}
+    slotStatus.setText(s.name+"   "+localizedStatus(s.status),juce::dontSendNotification);load.setEnabled(!s.loading&&!shown.empty());restore.setEnabled(s.pending&&!s.loading);open.setEnabled(s.loaded);remove.setEnabled(s.loaded||s.pending||s.loading);
 }
 void InstrumentPanel::timerCallback(){
     bool busy=processor.scanner.isBusy();scan.setEnabled(!busy);add.setEnabled(!busy);retry.setEnabled(!busy);stopScan.setEnabled(busy);
-    if(hadScan&&!busy)updateCatalog();hadScan=busy;auto text=processor.scanner.status();if(text.isNotEmpty())status.setText(text,juce::dontSendNotification);
+    if(hadScan&&!busy)updateCatalog();hadScan=busy;auto text=processor.scanner.status();if(text.isNotEmpty())status.setText(localizedStatus(text),juce::dontSendNotification);
     for(size_t r=0;r<windows.size();++r)if(windows[r]&&windows[r]->plugin!=processor.rack->instance(r))windows[r].reset();
     if(!isVisible())return;
     updateSlot();play.setEnabled(!processor.rack->isPlaying());stop.setEnabled(processor.rack->isPlaying());repaint();
 }
+void InstrumentPanel::openSelected(){auto r=selectedRole();auto instance=processor.rack->instance(r);if(windows[r]&&windows[r]->plugin!=instance)windows[r].reset();if(windows[r]){windows[r]->setVisible(true);windows[r]->toFront(true);return;}if(instance&&instance->hasEditor())if(auto* e=instance->createEditorIfNeeded())windows[r]=std::make_unique<HostedWindow>(instance,e);}
+void InstrumentPanel::rowMix(size_t r,bool s){
+    auto current=processor.rack->info()[r];processor.rack->mix(r,current.gain,current.pan,s?current.mute:!current.mute,s?!current.solo:current.solo,current.channel);updateSlot();repaint();
+}
+void InstrumentPanel::mouseDown(const juce::MouseEvent& e){for(size_t i=0;i<layout.rows.size();++i)if(box(layout.rows[i]).contains(e.getPosition())){role.setSelectedId(int(i)+1,juce::sendNotificationSync);repaint();return;}}
+void InstrumentPanel::mouseDoubleClick(const juce::MouseEvent& e){for(size_t i=0;i<layout.rows.size();++i)if(box(layout.rows[i]).contains(e.getPosition())){role.setSelectedId(int(i)+1,juce::sendNotificationSync);openSelected();return;}}
 void InstrumentPanel::resized(){
-    auto area=getLocalBounds().reduced(3);auto row=area.removeFromTop(30);auto place=[&](juce::Component& c,int w){c.setBounds(row.removeFromLeft(w).reduced(2,2));};
-    place(scan,84);place(add,78);place(stopScan,78);place(retry,94);place(play,78);place(stop,62);
-    status.setBounds(area.removeFromTop(20));
-    row=area.removeFromTop(30);place(role,109);place(search,126);catalog.setBounds(row.reduced(2,2));
-    row=area.removeFromTop(30);place(load,82);place(restore,91);place(open,75);place(remove,75);place(channel,74);
-    row=area.removeFromTop(30);place(gain,127);place(pan,127);place(mute,48);place(solo,48);
-    slotStatus.setBounds(area.removeFromTop(22));table=area.reduced(2);
+    layout=maestro::ui::rackLayout(getWidth(),getHeight());auto row=box(layout.header);
+    auto place=[&](juce::Component& c,int w){c.setBounds(row.removeFromLeft(w).reduced(2,2));};
+    place(scan,90);place(add,88);place(stopScan,85);place(retry,110);place(play,90);place(stop,74);
+    status.setBounds(box(layout.status));row=box(layout.search);place(role,135);place(search,175);catalog.setBounds(row.reduced(2,2));
+    row=box(layout.actions);place(load,92);place(restore,110);place(open,92);place(remove,85);place(channel,85);slotStatus.setBounds(row.reduced(2,2));
+    row=box(layout.mix);place(gain,176);place(pan,176);place(mute,48);place(solo,48);
+    table=box(layout.table);for(size_t i=0;i<rowMute.size();++i){rowMute[i].setBounds(box(layout.mute[i]));rowSolo[i].setBounds(box(layout.solo[i]));}
 }
 void InstrumentPanel::paint(juce::Graphics& g){
-    auto r=table;g.setColour(bg);g.fillRoundedRectangle(r.toFloat(),5);auto legend=r.removeFromTop(21);g.setColour(dim);g.setFont(juce::FontOptions(11.f));g.drawText(tr("Famille / Instrument / Canal / V / Pan","Family / Instrument / Channel / Gain / Pan"),legend.reduced(8,0),juce::Justification::centredLeft);
-    for(size_t i=0;i<info.size();++i){auto row=r.removeFromTop(r.getHeight()/int(info.size()-i));auto s=info[i];if(i==selectedRole()){g.setColour(gold.withAlpha(.12f));g.fillRect(row);}g.setColour(line);g.drawHorizontalLine(row.getY(),float(row.getX()),float(row.getRight()));g.setColour(s.loaded?gold:dim);g.setFont(juce::FontOptions(12.f));g.drawFittedText(tr(maestro::roles[i].french,maestro::roles[i].english),row.removeFromLeft(100).reduced(6,0),juce::Justification::centredLeft,1);auto mix=row.removeFromRight(112);g.drawFittedText("Ch "+juce::String(s.channel)+" • "+juce::String(int(s.gain*100))+"%"+(s.mute?" M":"")+(s.solo?" S":""),mix,juce::Justification::centredRight,1);g.drawFittedText(s.name.isEmpty()?tr("Aucun instrument","No instrument"):s.name+(s.pending?"  •  "+tr("À restaurer","Pending"):""),row.reduced(5,0),juce::Justification::centredLeft,1);}
+    auto r=table;g.setColour(bg);g.fillRoundedRectangle(r.toFloat(),5);auto legend=r.removeFromTop(23);g.setColour(dim);g.setFont(juce::FontOptions(11.5f));
+    auto header=legend.reduced(6,0);g.drawText(tr("Pupitre","Family"),header.removeFromLeft(113),juce::Justification::centredLeft);header.removeFromRight(76);g.drawText(tr("Canal / Vol / Pan","Channel / Vol / Pan"),header.removeFromRight(160),juce::Justification::centredRight);g.drawText(tr("Instrument","Instrument"),header,juce::Justification::centredLeft);
+    for(size_t i=0;i<info.size();++i){
+        auto row=box(layout.rows[i]);auto s=info[i];if(i==selectedRole()){g.setColour(gold.withAlpha(.12f));g.fillRect(row);}g.setColour(line);g.drawHorizontalLine(row.getY(),float(row.getX()),float(row.getRight()));
+        auto lamp=row.removeFromLeft(18);g.setColour(s.loaded?juce::Colour(0xff83c8ad):s.pending||s.loading?gold:dim.withAlpha(.35f));g.fillEllipse(float(lamp.getCentreX()-4),float(lamp.getCentreY()-4),8,8);
+        g.setColour(s.loaded?juce::Colours::white:dim);g.setFont(juce::FontOptions(12.5f));g.drawFittedText(tr(maestro::roles[i].french,maestro::roles[i].english),row.removeFromLeft(100).reduced(3,0),juce::Justification::centredLeft,1);
+        row.removeFromRight(78);auto mix=row.removeFromRight(160);g.setColour(dim);int pct=int(s.pan*100);auto panText=pct==0?juce::String("C"):juce::String(pct<0?"L ":"R ")+juce::String(std::abs(pct));g.drawFittedText("Ch "+juce::String(s.channel)+" • "+juce::String(int(s.gain*100))+"% • "+panText,mix.reduced(3,0),juce::Justification::centredRight,1);
+        g.setColour(s.loaded?gold:dim);g.drawFittedText(s.name.isEmpty()?tr("Aucun instrument","No instrument"):s.name+(s.pending?"  •  "+tr("À restaurer","Pending"):""),row.reduced(5,0),juce::Justification::centredLeft,1);
+    }
 }

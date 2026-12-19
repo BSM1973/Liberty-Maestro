@@ -1,11 +1,14 @@
 #pragma once
 #include "PluginProcessor.h"
+#include "UiLayout.h"
 class InstrumentPanel final : public juce::Component,private juce::Timer {
 public:
     explicit InstrumentPanel(MaestroProcessor&);
     ~InstrumentPanel() override;
     void updateLanguage(bool);
     void resized() override;void paint(juce::Graphics&) override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDoubleClick(const juce::MouseEvent&) override;
 private:
     class HostedWindow final:public juce::DocumentWindow{
     public:
@@ -15,8 +18,8 @@ private:
         std::shared_ptr<juce::AudioPluginInstance> plugin;
     };
     void timerCallback()override;
-    void translate();void updateCatalog();void updateSlot();void applyMix();
-    juce::String tr(const char*,const char*)const;size_t selectedRole()const;
+    void translate();void updateCatalog();void updateSlot();void applyMix();void openSelected();void rowMix(size_t,bool);
+    juce::String tr(const char*,const char*)const;juce::String localizedStatus(juce::String)const;size_t selectedRole()const;
     MaestroProcessor& processor;
     bool french=true;
     juce::TextButton scan,add,stopScan,retry,load,restore,open,remove,play,stop;
@@ -30,5 +33,7 @@ private:
     std::array<std::unique_ptr<HostedWindow>,maestro::roles.size()> windows;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> table;
+    std::array<juce::TextButton,maestro::roles.size()> rowMute,rowSolo;
+    maestro::ui::RackLayout layout;
     bool hadScan=false;
 };
