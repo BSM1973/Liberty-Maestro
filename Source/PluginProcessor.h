@@ -5,14 +5,17 @@
 #include "ProfessionalOrchestration.h"
 #include "Articulation.h"
 #include "MidiEditor.h"
+#include "InstrumentRack.h"
+#include "PluginScanner.h"
 #include <functional>
 #include <mutex>
 class MaestroProcessor final : public juce::AudioProcessor {
 public:
     struct Snapshot { maestro::Piece piece; maestro::Analysis analysis; maestro::Arrangement arrangement; maestro::ArticulatedArrangement articulated; maestro::ArticulationSettings articulationSettings; maestro::EditableTracks edits; bool canUndo=false,canRedo=false; maestro::Settings settings; juce::String name; bool french=true; bool professional=true; };
     MaestroProcessor();
-    void prepareToPlay(double,int) override {}
-    void releaseResources() override {}
+    ~MaestroProcessor() override;
+    void prepareToPlay(double,int) override;
+    void releaseResources() override;
     void processBlock(juce::AudioBuffer<float>&,juce::MidiBuffer&) override;
     bool isBusesLayoutSupported(const BusesLayout&) const override;
     juce::AudioProcessorEditor* createEditor() override;
@@ -37,6 +40,9 @@ public:
     void setFrench(bool);
     void configureArticulations(const maestro::ArticulationSettings&);
     bool editMidi(const std::function<bool(maestro::MidiEditorDocument&)>&);
+    bool startPreview();
+    std::shared_ptr<InstrumentRack> rack=std::make_shared<InstrumentRack>();
+    MaestroScannerService scanner;
 private:
     bool loadBytes(const juce::MemoryBlock&, const juce::String&);
     mutable std::mutex modelMutex;

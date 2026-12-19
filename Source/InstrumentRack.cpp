@@ -1,0 +1,96 @@
+#include "InstrumentRack.h"
+#include <algorithm>
+#include <cmath>
+namespace {
+constexpr int maxEvents=4096, midiReserve=131072,maxState=8*1024*1024;
+bool supported(const juce::PluginDescription& d){return d.isInstrument&&!d.name.containsIgnoreCase("LIBERTY MAESTRO")&&(d.pluginFormatName=="VST3"||d.pluginFormatName=="AudioUnit");}
+}
+InstrumentRack::InstrumentRack(){formats.addDefaultFormats();}
+InstrumentRack::~InstrumentRack(){close();}
+bool InstrumentRack::configure(juce::AudioPluginInstance& p){
+    auto layout=p.getBusesLayout();for(int i=0;i<layout.inputBuses.size();++i)layout.inputBuses.set(i,juce::AudioChannelSet::disabled());
+    for(int i=1;i<layout.outputBuses.size();++i)layout.outputBuses.set(i,juce::AudioChannelSet::disabled());
+    if(layout.outputBuses.isEmpty())return false;
+    layout.outputBuses.set(0,juce::AudioChannelSet::stereo());
+    if(!p.setBusesLayout(layout)){layout.outputBuses.set(0,juce::AudioChannelSet::mono());p.setBusesLayout(layout);}
+    return p.getTotalNumInputChannels()==0&&(p.getTotalNumOutputChannels()==1||p.getTotalNumOutputChannels()==2)&&p.acceptsMidi();
+}
+void InstrumentRack::prepare(double sr,int maxBlock){
+    const juce::SpinLock::ScopedLockType guard(mutex);sampleRate=sr;maximumBlock=std::clamp(maxBlock,1,32768);prepared=true;playing=false;panicAll();
+    for(auto& s:slots){s.scratch.setSize(2,maximumBlock);s.midi.ensureSize(midiReserve);if(s.plugin){s.plugin->releaseResources();s.plugin->setRateAndBufferSizeDetails(sampleRate,maximumBlock);s.plugin->prepareToPlay(sampleRate,maximumBlock);}}
+}
+void InstrumentRack::release(){const juce::SpinLock::ScopedLockType guard(mutex);playing=false;prepared=false;panicAll();for(auto& s:slots)if(s.plugin)s.plugin->releaseResources();}
+void InstrumentRack::panicAll(){for(auto& s:slots)s.panic=true;}
+double InstrumentRack::rate()const{const juce::SpinLock::ScopedLockType guard(mutex);return sampleRate;}
+bool InstrumentRack::begin(maestro::PreviewSchedule s,double sr){const juce::SpinLock::ScopedLockType guard(mutex);if(closing||sr!=sampleRate||s.endSample<=0||!std::any_of(slots.begin(),slots.end(),[](auto& x){return bool(x.plugin)&&!x.fault;}))return false;schedule=std::move(s);cursors.fill(0);playSample=0;panicAll();playing=true;return true;}
+void InstrumentRack::stop(){const juce::SpinLock::ScopedLockType guard(mutex);playing=false;panicAll();}
+bool InstrumentRack::isPlaying()const{const juce::SpinLock::ScopedLockType guard(mutex);return playing;}
+void InstrumentRack::audition(size_t r){const juce::SpinLock::ScopedLockType guard(mutex);if(r<slots.size()&&r!=selected){slots[selected].panic=true;selected=r;}}
+void InstrumentRack::mix(size_t r,float gain,float pan,bool mute,bool solo,int channel){
+    const juce::SpinLock::ScopedLockType guard(mutex);if(r>=slots.size())return;auto& s=slots[r];
+    if(s.channel!=channel){s.panic=true;}s.gain=std::isfinite(gain)?std::clamp(gain,0.f,1.f):.75f;s.pan=std::isfinite(pan)?std::clamp(pan,-1.f,1.f):0.f;s.mute=mute;s.solo=solo;s.channel=std::clamp(channel,1,16);
+}
+InstrumentRack::Infos InstrumentRack::info()const{const juce::SpinLock::ScopedLockType guard(mutex);Infos out;for(size_t r=0;r<slots.size();++r){const auto& s=slots[r];out[r]={s.description.name,s.fault?juce::String("Render error / Erreur audio"):s.status,bool(s.plugin),s.loading,s.pending,s.mute,s.solo,s.gain,s.pan,s.channel};}return out;}
+std::shared_ptr<juce::AudioPluginInstance> InstrumentRack::instance(size_t r)const{const juce::SpinLock::ScopedLockType guard(mutex);return r<slots.size()?slots[r].plugin:nullptr;}
+bool InstrumentRack::load(size_t r,const juce::PluginDescription& description,const juce::MemoryBlock& state){
+    if(r>=slots.size()||!supported(description)||state.getSize()>maxState)return false;
+    unsigned token;double sr;int block;std::shared_ptr<juce::AudioPluginInstance> old;
+    auto folder=juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Liberty Music Software").getChildFile("Liberty Maestro").getChildFile("quarantine");folder.createDirectory();
+    auto marker=folder.getChildFile(juce::String::toHexString(("load|"+description.pluginFormatName+"|"+description.fileOrIdentifier).hashCode64())+".blocked");
+    {const juce::SpinLock::ScopedLockType guard(mutex);if(closing||slots[r].loading)return false;auto& s=slots[r];if(marker.existsAsFile()||!marker.replaceWithText(description.name)){s.status="Quarantined / En quarantaine";return false;}old=std::move(s.plugin);if(old&&prepared)old->releaseResources();s.description=description;s.saved=state;s.pending=true;s.loading=true;s.fault=false;s.status="Loading / Chargement";token=++s.request;sr=sampleRate;block=maximumBlock;playing=false;panicAll();}
+    // The rack survives the asynchronous callback even if its owning editor closes.
+    auto self=shared_from_this();formats.createPluginInstanceAsync(description,sr,block,[self,r,token,marker](std::unique_ptr<juce::AudioPluginInstance> p,const juce::String& error){bool created=bool(p);self->install(r,token,std::move(p),error);if(created)marker.deleteFile();});return true;
+}
+void InstrumentRack::install(size_t r,unsigned token,std::unique_ptr<juce::AudioPluginInstance> p,juce::String error){
+    const juce::SpinLock::ScopedLockType guard(mutex);auto& s=slots[r];if(closing||s.request!=token)return;s.loading=false;
+    if(!p){s.status=error.isNotEmpty()?error:juce::String("Load failed / Échec");return;}
+    if(!configure(*p)){s.status="Unsupported: MIDI instrument, mono/stereo output required";return;}
+    if(s.saved.getSize()>0){p->setStateInformation(s.saved.getData(),int(s.saved.getSize()));if(!configure(*p)){s.status="Unsupported saved bus layout";return;}}
+    if(prepared){s.scratch.setSize(2,maximumBlock);s.midi.ensureSize(midiReserve);p->setRateAndBufferSizeDetails(sampleRate,maximumBlock);p->prepareToPlay(sampleRate,maximumBlock);}
+    s.plugin=std::shared_ptr<juce::AudioPluginInstance>(std::move(p));s.pending=false;s.status="Ready / Prêt";s.panic=true;
+}
+bool InstrumentRack::restore(size_t r){juce::PluginDescription d;juce::MemoryBlock state;{const juce::SpinLock::ScopedLockType guard(mutex);if(r>=slots.size()||!slots[r].pending||slots[r].loading)return false;d=slots[r].description;state=slots[r].saved;}return load(r,d,state);}
+void InstrumentRack::unload(size_t r){
+    std::shared_ptr<juce::AudioPluginInstance> old;{const juce::SpinLock::ScopedLockType guard(mutex);if(r>=slots.size())return;auto& s=slots[r];++s.request;old=std::move(s.plugin);if(old&&prepared)old->releaseResources();s.loading=false;s.pending=false;s.fault=false;s.saved.reset();s.description=juce::PluginDescription{};s.status=juce::String();playing=false;panicAll();}
+}
+void InstrumentRack::close(){
+    std::array<std::shared_ptr<juce::AudioPluginInstance>,maestro::roles.size()> old;
+    {const juce::SpinLock::ScopedLockType guard(mutex);if(closing)return;closing=true;playing=false;for(size_t i=0;i<slots.size();++i){auto& s=slots[i];++s.request;old[i]=std::move(s.plugin);if(old[i]&&prepared)old[i]->releaseResources();}}
+}
+void InstrumentRack::render(juce::AudioBuffer<float>& audio,const juce::MidiBuffer& input){
+    audio.clear();const juce::SpinLock::ScopedTryLockType guard(mutex);if(!guard.isLocked()||!prepared||closing)return;
+    const int n=audio.getNumSamples();if(n<=0||n>maximumBlock)return;
+    bool anySolo=std::any_of(slots.begin(),slots.end(),[](auto& s){return bool(s.plugin)&&s.solo;});
+    const int64_t blockEnd=playSample+n;
+    for(size_t r=0;r<slots.size();++r){auto& s=slots[r];size_t& cursor=cursors[r];auto& events=schedule.tracks[r];
+        if(!s.plugin||s.fault){if(playing)while(cursor<events.size()&&events[cursor].sample<blockEnd)++cursor;continue;}
+        s.midi.clear();int inserted=0;auto send=[&](uint8_t status,uint8_t a,uint8_t b,int offset,int len=3){if(inserted>=maxEvents){s.panic=true;return;}uint8_t bytes[]{uint8_t((status&0xf0)|uint8_t(s.channel-1)),a,b};s.midi.addEvent(bytes,len,std::clamp(offset,0,n-1));++inserted;};
+        if(s.panic){for(int channel=1;channel<=16;++channel){s.midi.addEvent(juce::MidiMessage::allNotesOff(channel),0);s.midi.addEvent(juce::MidiMessage::allSoundOff(channel),0);s.midi.addEvent(juce::MidiMessage::controllerEvent(channel,64,0),0);}s.panic=false;}
+        if(playing)while(cursor<events.size()&&events[cursor].sample<blockEnd){auto e=events[cursor++];send(e.status,e.data1,e.data2,int(std::max<int64_t>(0,e.sample-playSample)));}
+        if(r==selected)for(const auto m:input)if(m.numBytes>=2&&m.numBytes<=3&&m.data[0]>=0x80&&m.data[0]<0xf0){send(m.data[0],m.data[1],m.numBytes==3?m.data[2]:0,m.samplePosition,m.numBytes);}
+        auto channels=s.plugin->getTotalNumOutputChannels();if(channels<1||channels>2){s.fault=true;continue;}
+        juce::AudioBuffer<float> block(s.scratch.getArrayOfWritePointers(),channels,n);block.clear();
+        try{s.plugin->processBlock(block,s.midi);}catch(...){s.fault=true;continue;}
+        if(s.mute||(anySolo&&!s.solo))continue;
+        float left=s.gain*(s.pan>0?1-s.pan:1.f),right=s.gain*(s.pan<0?1+s.pan:1.f);
+        // Reject non-finite samples from a malfunctioning hosted plugin; saturate the final stereo sum.
+        for(int ch=0;ch<audio.getNumChannels();++ch){auto* dest=audio.getWritePointer(ch);auto* src=block.getReadPointer(std::min(ch,channels-1));float gain=audio.getNumChannels()==1?(left+right)*.5f:ch==0?left:right;for(int j=0;j<n;++j)if(std::isfinite(src[j]))dest[j]+=std::clamp(src[j],-32.f,32.f)*gain;}
+    }
+    for(int ch=0;ch<audio.getNumChannels();++ch){auto* data=audio.getWritePointer(ch);for(int j=0;j<n;++j)data[j]=std::clamp(data[j],-1.f,1.f);}
+    if(playing){playSample=blockEnd;if(playSample>=schedule.endSample){playing=false;panicAll();}}
+}
+void InstrumentRack::save(juce::XmlElement& root){
+    const juce::SpinLock::ScopedLockType guard(mutex);
+    auto* rack=root.createNewChildElement("InstrumentRack");for(size_t i=0;i<slots.size();++i){auto& s=slots[i];if(!supported(s.description))continue;
+        auto* e=rack->createNewChildElement("Slot");e->setAttribute("role",int(i));e->setAttribute("gain",double(s.gain));e->setAttribute("pan",double(s.pan));e->setAttribute("mute",s.mute);e->setAttribute("solo",s.solo);e->setAttribute("channel",s.channel);e->addChildElement(s.description.createXml().release());
+        juce::MemoryBlock state=s.saved;if(s.plugin)s.plugin->getStateInformation(state);if(state.getSize()<=maxState)e->createNewChildElement("State")->addTextElement(state.toBase64Encoding());else e->setAttribute("stateOmitted",true);
+    }
+}
+void InstrumentRack::read(const juce::XmlElement& root){
+    for(size_t i=0;i<slots.size();++i)unload(i);auto* rack=root.getChildByName("InstrumentRack");if(!rack)return;
+    const juce::SpinLock::ScopedLockType guard(mutex);for(auto* e=rack->getFirstChildElement();e;e=e->getNextElement()){int r=e->getIntAttribute("role",-1);if(r<0||r>=int(slots.size()))continue;
+        auto* desc=e->getChildByName("PLUGIN");juce::PluginDescription d;if(!desc||!d.loadFromXml(*desc)||!supported(d))continue;auto& s=slots[size_t(r)];s.description=d;s.pending=true;s.status=e->getBoolAttribute("stateOmitted")?"State too large / État trop volumineux":"Restore required / Restaurer";
+        auto gain=e->getDoubleAttribute("gain",.75),pan=e->getDoubleAttribute("pan");s.gain=std::isfinite(gain)?float(std::clamp(gain,0.,1.)):.75f;s.pan=std::isfinite(pan)?float(std::clamp(pan,-1.,1.)):0.f;s.mute=e->getBoolAttribute("mute");s.solo=e->getBoolAttribute("solo");s.channel=std::clamp(e->getIntAttribute("channel",1),1,16);
+        if(auto* state=e->getChildByName("State")){if(!s.saved.fromBase64Encoding(state->getAllSubText())||s.saved.getSize()>maxState)s.saved.reset();}
+    }
+}

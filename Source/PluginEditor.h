@@ -1,6 +1,7 @@
 #pragma once
 #include "PluginProcessor.h"
 #include "MidiEditorPanel.h"
+#include "InstrumentPanel.h"
 class MaestroEditor final : public juce::AudioProcessorEditor {
 public:
     explicit MaestroEditor(MaestroProcessor&);
@@ -24,6 +25,7 @@ private:
     MaestroProcessor::Snapshot view;
     juce::LookAndFeel_V4 theme;
     MidiEditorPanel midiPanel;
+    InstrumentPanel instrumentPanel;
     juce::TextButton importButton, demoButton, generateButton, exportButton, applyKey;
     juce::ToggleButton artEnabled, expressionEnabled;
     juce::ComboBox language, style, engine, page, mapRole, mapArt;

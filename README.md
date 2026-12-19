@@ -1,4 +1,4 @@
-# LIBERTY MAESTRO — v0.6.0
+# LIBERTY MAESTRO — v0.7.0
 Liberty Music Software · Intelligent MIDI Orchestration Studio
 
 Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
@@ -40,6 +40,12 @@ Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
 - Editable note timing stays inside source length and the family register. Same-pitch overlaps are rejected to keep export note-off pairing valid. Binary edit state validated and saved in the host session.
 - Native generated playback and physical UI qualification remain future tasks.
 
+## Instrument hosting (v0.7)
+- Seven instrument slots with VST3 and macOS AudioUnit scanning through a packaged child executable. One probe per candidate, 20-second timeout, pruning crashed/timed-out candidates through persistent quarantine; no in-process scanner fallback. Retry skipped clears quarantine.
+- Searchable instrument catalogue, select family, load, open native editor, remove, gain/pan/mute/solo and MIDI channel. Only MIDI instruments with mono/stereo outputs are supported; extra buses disabled.
+- Local preview uses imported tempo changes, rendered articulations, keyswitches and CCs; selected slot receives incoming live MIDI. Preview is independent of host transport. State and descriptor are saved (up to 8 MiB state per slot); restored slots require manual Restore to avoid automatically loading a faulty plugin.
+- The scanner is isolated, not the loaded plugin DSP: a third-party plugin may still crash the host during instantiation or playback. Runtime and physical compatibility with Kontakt/SFZ Reborn must be tested. No notarization at this stage.
+
 ## Build
 CMake 3.22+, C++17, Xcode or Visual Studio 2022 desktop C++ tools. JUCE is fetched at tag 8.0.6.
 ```sh
@@ -49,5 +55,5 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 For dependency-free engine tests: configure with `-DMAESTRO_BUILD_PLUGIN=OFF`.
 
-## Limits for v0.6
-The native audio preview, generated MIDI playback to the DAW, mute/solo, external plug-in hosting, advanced score notation and dedicated classical counterpoint rules are future stages. Native compile and host testing must be verified by CI and physical tests. No installer or Apple notarization in this stage. JUCE licensing for commercial distribution must be covered by Liberty Music Software.
+## Limits for v0.7
+Generated MIDI playback synchronized to the DAW, advanced score notation and dedicated classical counterpoint rules are future stages. Native compile and host testing must be verified by CI and physical tests. No installer or Apple notarization in this stage. JUCE licensing for commercial distribution must be covered by Liberty Music Software.
