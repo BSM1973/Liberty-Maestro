@@ -12,10 +12,14 @@ public:
     bool isBusy()const{return busy.load();}
     juce::String status()const;
     std::vector<juce::PluginDescription> catalogue()const;
+    size_t catalogueSize()const{std::lock_guard<std::mutex> l(mutex);return entries.size();}
     bool clearQuarantine();
+    juce::File reportFile()const{return root.getChildFile("scan-report.txt");}
 private:
     void scan(juce::File);
-    bool child(const juce::StringArray&,const juce::File&,int timeoutMs);
+    enum class ProbeResult { ok, launchFailed, timeout, cancelled, processFailed, missingResult };
+    ProbeResult child(const juce::StringArray&,const juce::File&,int timeoutMs);
+    static juce::String reason(ProbeResult);
     void update(juce::String);
     void loadCatalogue();void saveCatalogue();
     juce::File root,helper;
@@ -25,3 +29,4 @@ private:
     std::atomic<bool> busy{false},cancelled{false};
     std::thread worker;
 };
+

@@ -10,7 +10,7 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 TESTS = {
     "MaestroCoreTests", "MaestroAnalysisTests", "MaestroProfessionalTests",
     "MaestroArticulationTests", "MaestroMidiEditorTests", "MaestroPreviewTests",
@@ -180,3 +180,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+

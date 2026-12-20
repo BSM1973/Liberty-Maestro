@@ -32,6 +32,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Exercise real isolated scanner
+        run: python tools/test_isolated_scanner.py build/LibertyMaestro_artefacts/Release ${{ matrix.platform }}
       - name: Verify native Standalone icon
         run: python tools/verify_standalone_icon.py build/LibertyMaestro_artefacts/Release/Standalone ${{ matrix.platform }}
       - name: Package physical qualification fixtures
@@ -45,11 +47,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maestro-1.0.1-wrapper-report-${{ matrix.os }}
+          name: Maestro-1.0.2-wrapper-report-${{ matrix.os }}
           path: build/LibertyMaestro_artefacts/Release/Qualification/CI-wrapper-report.json
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
-          name: Maestro-1.0.1-${{ matrix.os }}
+          name: Maestro-1.0.2-${{ matrix.os }}
           path: build/LibertyMaestro_artefacts/Release/
           if-no-files-found: error
+

@@ -22,8 +22,8 @@ private:
     juce::String tr(const char*,const char*)const;juce::String localizedStatus(juce::String)const;size_t selectedRole()const;
     MaestroProcessor& processor;
     bool french=true;
-    juce::TextButton scan,add,stopScan,retry,load,restore,open,remove,play,stop;
-    juce::ComboBox role,catalog,channel;
+    juce::TextButton scan,add,stopScan,retry,report,load,restore,open,remove,play,stop;
+    juce::ComboBox role,catalog,channel,kindFilter,formatFilter;
     juce::TextEditor search;
     juce::Slider gain,pan;
     juce::ToggleButton mute,solo;
@@ -36,4 +36,6 @@ private:
     std::array<juce::TextButton,maestro::roles.size()> rowMute,rowSolo;
     maestro::ui::RackLayout layout;
     bool hadScan=false;
+    size_t lastCatalogSize=0;
 };
+

@@ -1,4 +1,4 @@
-# LIBERTY MAESTRO — v1.0.1
+# LIBERTY MAESTRO — v1.0.2
 Liberty Music Software · Intelligent MIDI Orchestration Studio
 
 Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
@@ -131,3 +131,8 @@ Full notation engraving, instrument-aware transposition, and dedicated classical
 - Explicit UTF-8 for status, separators and rack text; MSVC UTF-8 for all native targets.
 - Standalone full screen and F11, with a restore button. AU/VST3 use host-safe editor enlargement, not native host fullscreen.
 - Native application icon for macOS and Windows. No changes to musical engines or state formats.
+
+
+## v1.0.2 — Complete plugin catalogue
+- Uncapped VST3 and registered AU discovery; separate instruments/effects and format filters. AUv3 discovery includes async instantiation, with timeout and isolated process.
+- New scan-only quarantine and v2 cache; old catalogue preserved, old scan blocks not imported. Retry clears only scanner quarantine and starts a scan. Detailed scan report includes per-format discovery, failures and empty metadata. Effect entries are visible but not loadable in the instrument rack.

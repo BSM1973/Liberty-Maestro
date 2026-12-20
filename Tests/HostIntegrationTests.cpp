@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "ScanPolicy.h"
 #include <iostream>
 #include <stdexcept>
 #include <cmath>
@@ -25,6 +26,9 @@ struct TempFiles{
 }
 int main(){try{
     juce::ScopedJuceInitialiser_GUI gui;
+    maestro::scan::Inventory inventory;
+    for(int i=0;i<5000;++i)require(inventory.add("VST3","instrument "+std::to_string(i)),"uncapped candidate enumeration");
+    require(!inventory.add("VST3","instrument 0")&&inventory.add("AudioUnit","instrument 0")&&inventory.size()==5001,"format-specific deduplication");
     const auto accents=juce::String::fromUTF8("éèàçœ");
     require(accents.length()==5 && accents[0]==0xe9 && accents[1]==0xe8 && accents[2]==0xe0 && accents[3]==0xe7 && accents[4]==0x153,"French Unicode literal encoding");
     auto p=std::make_unique<MaestroProcessor>();
@@ -103,3 +107,4 @@ int main(){try{
     std::cout<<"Native processor integration passed: 15 host configurations, MIDI/score exports, 32 repeated session recalls, route transitions and malformed state rejection.\n";
     return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
+

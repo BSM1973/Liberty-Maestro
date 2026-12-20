@@ -12,9 +12,31 @@ int main(int argc,char** argv){
     juce::File result(arg(argc-1));
     juce::AudioPluginFormatManager manager;manager.addDefaultFormats();
     for(auto* f:manager.getFormats())if(f->getName()==format){
-        if(action=="list"&&argc==4){juce::XmlElement xml("Candidates");for(auto id:f->searchPathsForPlugins(f->getDefaultLocationsToSearch(),true,false)){auto* x=xml.createNewChildElement("Candidate");x->setAttribute("id",id);}return xml.writeTo(result)?0:3;}
-        if(action=="probe"&&argc==5){juce::OwnedArray<juce::PluginDescription> found;f->findAllTypesForFile(found,arg(3));juce::XmlElement xml("Plugins");
-            for(auto* d:found)if(d->isInstrument&&!d->name.containsIgnoreCase("LIBERTY MAESTRO"))xml.addChildElement(d->createXml().release());
-            return xml.writeTo(result)?0:3;}
+        if(action=="list"){
+            juce::XmlElement xml("Candidates");
+            auto paths=f->getDefaultLocationsToSearch();if(argc==5)paths.add(juce::File(arg(3)));
+            for(auto id:f->searchPathsForPlugins(paths,true,true)){auto* x=xml.createNewChildElement("Candidate");x->setAttribute("id",id);}
+            return xml.writeTo(result)?0:3;
+        }
+        if(action=="probe"&&argc==5){
+            juce::XmlElement xml("Plugins");
+#if JUCE_MAC
+            // AUv3 requires a live message thread during asynchronous instantiation.
+            if(format=="AudioUnit"&&!juce::File::isAbsolutePath(arg(3))){
+                juce::PluginDescription d;d.fileOrIdentifier=arg(3);d.pluginFormatName=format;
+                bool done=false;auto* mm=juce::MessageManager::getInstance();
+                manager.createPluginInstanceAsync(d,44100.0,512,[&](std::unique_ptr<juce::AudioPluginInstance> instance,const juce::String&){
+                    if(instance)xml.addChildElement(instance->getPluginDescription().createXml().release());
+                    done=true;mm->stopDispatchLoop();
+                });
+                if(!done)mm->runDispatchLoop();
+            }else
+#endif
+            {
+                juce::OwnedArray<juce::PluginDescription> found;f->findAllTypesForFile(found,arg(3));
+                for(auto* d:found)xml.addChildElement(d->createXml().release());
+            }
+            return xml.writeTo(result)?0:3;
+        }
     }return 4;
 }

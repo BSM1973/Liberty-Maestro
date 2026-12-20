@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(LibertyMaestro VERSION 1.0.1 LANGUAGES C CXX)
+project(LibertyMaestro VERSION 1.0.2 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -126,3 +126,4 @@ if(MAESTRO_BUILD_PLUGIN)
     target_compile_options(MaestroQualification PRIVATE /utf-8)
   endif()
 endif()
+

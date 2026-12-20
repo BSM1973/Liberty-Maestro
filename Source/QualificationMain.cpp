@@ -5,7 +5,7 @@
 #include <utility>
 
 namespace {
-constexpr auto version="1.0.1";
+constexpr auto version="1.0.2";
 constexpr auto auIdentifier="AudioUnit:Synths/aumu,Lmst,Lbms";
 struct ProbeResult {juce::String report,summary;bool passed=false;};
 struct Playhead final:juce::AudioPlayHead{
@@ -207,3 +207,4 @@ private:std::unique_ptr<Window> window;
 };
 }
 START_JUCE_APPLICATION(Application)
+
