@@ -14,6 +14,14 @@ with tempfile.TemporaryDirectory() as td:
         return xml
     types=run("probe","VST3",str(vst),tag="Plugins")
     assert any("MAESTRO" in x.get("name","").upper() and x.get("format")=="VST3" for x in types), "actual VST3 description missing"
+    def loadcheck(d):
+        request=pathlib.Path(td)/"load-request.xml"
+        xml=ET.Element("LoadCheck",rate="48000",block="512")
+        xml.append(d)
+        ET.ElementTree(xml).write(request,encoding="utf-8")
+        checked=run("loadcheck",d.get("format"),str(request),tag="LoadCheckResult")
+        assert checked.get("ok")=="1" and checked.get("stage")=="complete",ET.tostring(checked)
+    loadcheck(next(x for x in types if x.get("isInstrument")=="1"))
     run("list","VST3",str(vst.parent),tag="Candidates")
     if mac:
         aus=run("list","AudioUnit",tag="Candidates")
@@ -29,6 +37,7 @@ with tempfile.TemporaryDirectory() as td:
         # Actual AU instantiation, not just enumeration. Fail if the isolated host cannot load AUSampler.
         actual=run("validate","AudioUnit",sampler.get("id"),tag="Plugins")
         assert len(actual)==1 and actual[0].get("format")=="AudioUnit", ET.tostring(actual)
+        loadcheck(d)
         missing=run("probe","AudioUnit","AudioUnit:Synths/aumu,ZzZz,ZzZz",tag="Plugins")
         assert len(missing)==0 and missing.get("error"), ET.tostring(missing)
 print("Isolated scanner probe and format listing passed")

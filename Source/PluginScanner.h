@@ -14,6 +14,7 @@ public:
     std::vector<juce::PluginDescription> catalogue()const;
     size_t catalogueSize()const{std::lock_guard<std::mutex> l(mutex);return entries.size();}
     bool clearQuarantine();
+    static juce::File helperExecutable();
     juce::File reportFile()const{return root.getChildFile("scan-report.txt");}
 private:
     void scan(juce::File);

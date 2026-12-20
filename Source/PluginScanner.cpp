@@ -27,13 +27,16 @@ struct ScanLock{juce::InterProcessLock lock{lockName};bool acquired=lock.enter(0
 MaestroScannerService::MaestroScannerService(){
     root=juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Liberty Music Software").getChildFile("Liberty Maestro");
     root.createDirectory();root.getChildFile("scan-quarantine-v2").createDirectory();
-    helper=moduleFolder().getChildFile(
+    helper=helperExecutable();loadCatalogue();
+}
+juce::File MaestroScannerService::helperExecutable(){
+    return moduleFolder().getChildFile(
 #if JUCE_WINDOWS
     "MaestroScanner.exe"
 #else
     "MaestroScanner"
 #endif
-    );loadCatalogue();
+    );
 }
 MaestroScannerService::~MaestroScannerService(){cancel();if(worker.joinable())worker.join();}
 juce::String MaestroScannerService::status()const{std::lock_guard<std::mutex> l(mutex);return progress;}

@@ -1,4 +1,6 @@
 #include <juce_audio_utils/juce_audio_utils.h>
+#include "HostedInstrumentPolicy.h"
+#include <cmath>
 #if JUCE_MAC
 #include <AudioToolbox/AudioToolbox.h>
 namespace {
@@ -48,6 +50,42 @@ int main(int argc,char** argv){
     juce::String action=arg(1),format=arg(2);
     juce::File result(arg(argc-1));
     juce::AudioPluginFormatManager manager;manager.addDefaultFormats();
+    if(action=="loadcheck"&&argc==5){
+        auto request=juce::XmlDocument::parse(juce::File(arg(3)));
+        juce::PluginDescription d;
+        if(!request||!request->hasTagName("LoadCheck")||!request->getChildByName("PLUGIN")||!d.loadFromXml(*request->getChildByName("PLUGIN"))||d.pluginFormatName!=format||!d.isInstrument)return 5;
+        auto rate=request->getDoubleAttribute("rate",44100.);int block=request->getIntAttribute("block",512);
+        if(!std::isfinite(rate)||rate<8000||rate>384000||block<1||block>32768)return 5;
+        juce::XmlElement report("LoadCheckResult");
+        auto stage=[&](const char* name){report.setAttribute("stage",name);report.writeTo(result);};
+        stage("instantiate");
+        auto check=[&](std::unique_ptr<juce::AudioPluginInstance> instance,const juce::String& error){
+            if(!instance){report.setAttribute("error",error);return;}
+            try{
+                stage("layout");
+                if(!maestro::host::supportedLayout(*instance)){report.setAttribute("error","Unsupported MIDI/main output layout");return;}
+                stage("prepare");
+                instance->setRateAndBufferSizeDetails(rate,block);instance->prepareToPlay(rate,block);
+                stage("render");
+                juce::AudioBuffer<float> audio(maestro::host::channels(*instance),block);audio.clear();juce::MidiBuffer midi;
+                instance->processBlock(audio,midi);
+                stage("release");instance->releaseResources();
+                stage("destroy");instance.reset();
+                report.setAttribute("ok",true);stage("complete");
+            }catch(...){report.setAttribute("error","C++ exception");}
+        };
+        bool asynchronous=false;
+        for(auto* f:manager.getFormats())if(f->getName()==format)asynchronous=f->requiresUnblockedMessageThreadDuringCreation(d);
+        if(!asynchronous){juce::String error;auto p=manager.createPluginInstance(d,rate,block,error);check(std::move(p),error);}
+        else{
+            auto* mm=juce::MessageManager::getInstance();
+            manager.createPluginInstanceAsync(d,rate,block,[&](std::unique_ptr<juce::AudioPluginInstance> p,const juce::String& error){
+                auto holder=std::make_shared<std::unique_ptr<juce::AudioPluginInstance>>(std::move(p));
+                juce::MessageManager::callAsync([&,holder,error]{check(std::move(*holder),error);mm->stopDispatchLoop();});
+            });mm->runDispatchLoop();
+        }
+        return report.writeTo(result)&&report.getBoolAttribute("ok")?0:6;
+    }
     for(auto* f:manager.getFormats())if(f->getName()==format){
         if(action=="list"){
             juce::XmlElement xml("Candidates");

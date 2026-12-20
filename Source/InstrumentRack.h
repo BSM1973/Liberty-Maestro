@@ -4,6 +4,8 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <memory>
 #include <atomic>
+#include <thread>
+#include <mutex>
 class InstrumentRack final : public std::enable_shared_from_this<InstrumentRack> {
 public:
     struct SlotInfo {juce::String name,status;bool loaded=false,loading=false,pending=false,mute=false,solo=false;float gain=.75f,pan=0;int channel=1;};
@@ -12,6 +14,7 @@ public:
     void prepare(double,int);void release();
     bool render(juce::AudioBuffer<float>&,const juce::MidiBuffer&,const maestro::DawBatch* synced=nullptr);
     bool load(size_t,const juce::PluginDescription&,const juce::MemoryBlock& state={});
+    bool retryLoad(const juce::PluginDescription&);
     bool restore(size_t);void unload(size_t);
     void mix(size_t,float,float,bool,bool,int);void audition(size_t);
     Infos info()const;
@@ -35,7 +38,7 @@ private:
         float gain=.75f,pan=0;int channel=1;bool mute=false,solo=false,loading=false,pending=false,fault=false,panic=false;
         unsigned request=0;
     };
-    void install(size_t,unsigned,std::unique_ptr<juce::AudioPluginInstance>,juce::String);
+    void install(size_t,unsigned,std::shared_ptr<juce::AudioPluginInstance>,juce::String);
     bool configure(juce::AudioPluginInstance&);
     void panicAll();
     mutable juce::SpinLock mutex;
@@ -46,7 +49,10 @@ private:
     double sampleRate=44100;int maximumBlock=512;
     int64_t playSample=0;
     size_t selected=0;
-    std::atomic<bool> missedBlock{false};
+    std::atomic<bool> missedBlock{false},stopChecks{false};
+    std::mutex workersMutex;
+    std::array<std::thread,maestro::roles.size()> workers;
+    std::array<std::shared_ptr<std::atomic<bool>>,maestro::roles.size()> workerCancels;
     std::atomic<uint64_t> slotRevision{0};
     bool playing=false,prepared=false,closing=false;
 };

@@ -1,5 +1,7 @@
 #include "PluginProcessor.h"
 #include "ScanPolicy.h"
+#include "HostedInstrumentPolicy.h"
+#include "PluginBrowser.h"
 #include <iostream>
 #include <stdexcept>
 #include <cmath>
@@ -18,6 +20,20 @@ public:
 bool contains(const juce::MidiBuffer& midi,int channel,int pitch,bool on){
     for(auto e:midi){auto m=e.getMessage();if((on?m.isNoteOn():m.isNoteOff())&&m.getChannel()==channel&&m.getNoteNumber()==pitch)return true;}return false;
 }
+class MultiOutFixture final:public juce::AudioProcessor{
+    static BusesProperties buses(){auto b=BusesProperties().withOutput("Main",juce::AudioChannelSet::stereo(),true);for(int i=0;i<7;++i)b=b.withOutput("Aux "+juce::String(i),juce::AudioChannelSet::stereo(),true);return b;}
+public:
+    MultiOutFixture():AudioProcessor(buses()){}
+    const juce::String getName()const override{return "MultiOutFixture";}
+    void prepareToPlay(double,int)override{} void releaseResources()override{}
+    void processBlock(juce::AudioBuffer<float>& b,juce::MidiBuffer&)override{for(int c=0;c<b.getNumChannels();++c)b.setSample(c,0,float(c));}
+    bool acceptsMidi()const override{return true;}bool producesMidi()const override{return false;}
+    double getTailLengthSeconds()const override{return 0;}
+    bool hasEditor()const override{return false;}juce::AudioProcessorEditor* createEditor()override{return nullptr;}
+    int getNumPrograms()override{return 1;}int getCurrentProgram()override{return 0;}void setCurrentProgram(int)override{}
+    const juce::String getProgramName(int)override{return {};}void changeProgramName(int,const juce::String&)override{}
+    void getStateInformation(juce::MemoryBlock&)override{}void setStateInformation(const void*,int)override{}
+};
 struct TempFiles{
     juce::File dir=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("Maestro-host-tests","");
     TempFiles(){require(dir.createDirectory().wasOk(),"temporary directory");}
@@ -29,6 +45,14 @@ int main(){try{
     maestro::scan::Inventory inventory;
     for(int i=0;i<5000;++i)require(inventory.add("VST3","instrument "+std::to_string(i)),"uncapped candidate enumeration");
     require(!inventory.add("VST3","instrument 0")&&inventory.add("AudioUnit","instrument 0")&&inventory.size()==5001,"format-specific deduplication");
+    MultiOutFixture multi;
+    require(maestro::host::supportedLayout(multi)&&maestro::host::channels(multi)==16&&maestro::host::monitorChannels(multi)==2,"16-output sampler native layout");
+    juce::AudioBuffer<float> scratch(maestro::host::scratchChannels(multi),512);scratch.clear();juce::MidiBuffer fixtureMidi;multi.processBlock(scratch,fixtureMidi);
+    require(scratch.getSample(15,0)==15.f&&multi.getTotalNumOutputChannels()==16,"all 16 output channels allocated and unchanged");
+    juce::PluginDescription kontakt;kontakt.name="Kontakt 8";kontakt.manufacturerName="Native Instruments";kontakt.pluginFormatName="AudioUnit";kontakt.fileOrIdentifier="AudioUnit:Synths/aumu,Knt8,NiNi";kontakt.isInstrument=true;
+    require(maestro::browser::matches(kontakt,"native Kontakt")&&!maestro::browser::matches(kontakt,"EastWest"),"multi-token browser search");
+    require(maestro::browser::category(kontakt)=="Samplers / Workstations","sampler classification");
+    auto vstKontakt=kontakt;vstKontakt.pluginFormatName="VST3";require(maestro::browser::key(kontakt)!=maestro::browser::key(vstKontakt),"format-specific favorites");
     const auto accents=juce::String::fromUTF8("éèàçœ");
     require(accents.length()==5 && accents[0]==0xe9 && accents[1]==0xe8 && accents[2]==0xe0 && accents[3]==0xe7 && accents[4]==0x153,"French Unicode literal encoding");
     auto p=std::make_unique<MaestroProcessor>();

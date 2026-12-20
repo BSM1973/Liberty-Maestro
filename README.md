@@ -1,4 +1,4 @@
-# LIBERTY MAESTRO — v1.0.3
+# LIBERTY MAESTRO — v1.0.4
 Liberty Music Software · Intelligent MIDI Orchestration Studio
 
 Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
@@ -140,3 +140,7 @@ Full notation engraving, instrument-aware transposition, and dedicated classical
 ## v1.0.3 — Native Audio Unit catalogue
 
 Registered AU metadata is read directly from the macOS AudioComponent registry in one isolated inventory, without opening thousands of plug-ins. Instruments are classified by component type, effects remain visible under All types. Metadata is not a compatibility certificate; sample rate, bus layout, and instantiation are checked when the rack opens an instrument. CI must verify both registry metadata and actual isolated loading of Apple AUSampler.
+
+## v1.0.4 — Multi-output hosting and instrument browser
+
+Preserves native sampler bus layouts (up to 128 channels), allocates all advertised I/O channels, monitors the first main stereo pair. Before actual in-process instantiation, an isolated helper tests exact plug-in identity, creation, preparation, rendering and destruction with current rate/block size. This is a preflight, not a fully isolated audio bridge. The first retry after updating uses a fresh load-only quarantine namespace; explicit retry is scoped to the selected instrument. A normal failure is reported rather than permanently blocked. The browser offers manufacturer/category/format filters, multi-token search and persistent favorites. AU category metadata is limited; sampler categories are inferred from recognizable names. Third-party Kontakt/Opus versions require physical qualification.
