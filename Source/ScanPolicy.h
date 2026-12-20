@@ -13,6 +13,6 @@ struct Inventory {
 };
 struct Counts {
     int discovered=0,probed=0,blocked=0,failed=0,noDescription=0,excludedSelf=0;
-    int instruments=0,effects=0,listingFailed=0;
+    int instruments=0,effects=0,listingFailed=0,registeredAU=0;
 };
 }

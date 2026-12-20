@@ -1,4 +1,4 @@
-# LIBERTY MAESTRO — v1.0.2
+# LIBERTY MAESTRO — v1.0.3
 Liberty Music Software · Intelligent MIDI Orchestration Studio
 
 Native plugin architecture (C++17 / JUCE 8.0.6). Development on main only.
@@ -136,3 +136,7 @@ Full notation engraving, instrument-aware transposition, and dedicated classical
 ## v1.0.2 — Complete plugin catalogue
 - Uncapped VST3 and registered AU discovery; separate instruments/effects and format filters. AUv3 discovery includes async instantiation, with timeout and isolated process.
 - New scan-only quarantine and v2 cache; old catalogue preserved, old scan blocks not imported. Retry clears only scanner quarantine and starts a scan. Detailed scan report includes per-format discovery, failures and empty metadata. Effect entries are visible but not loadable in the instrument rack.
+
+## v1.0.3 — Native Audio Unit catalogue
+
+Registered AU metadata is read directly from the macOS AudioComponent registry in one isolated inventory, without opening thousands of plug-ins. Instruments are classified by component type, effects remain visible under All types. Metadata is not a compatibility certificate; sample rate, bus layout, and instantiation are checked when the rack opens an instrument. CI must verify both registry metadata and actual isolated loading of Apple AUSampler.

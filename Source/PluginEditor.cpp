@@ -132,7 +132,7 @@ void MaestroEditor::paint(juce::Graphics& g){
     g.fillAll(background);auto card=[&](maestro::ui::Rect r){if(r.w<=0||r.h<=0)return;g.setColour(panel);g.fillRoundedRectangle(box(r).toFloat(),7);g.setColour(border.withAlpha(.65f));g.drawRoundedRectangle(box(r).toFloat().reduced(.6f),7,1);};
     card(layout.header);card(layout.navigation);card(layout.footer);card(layout.inspector);card(layout.content);
     auto brand=box(layout.brand).reduced(7,2);g.setColour(copper);g.setFont(juce::FontOptions(20.f,juce::Font::bold));g.drawFittedText("LIBERTY MAESTRO",brand.removeFromTop(27),juce::Justification::centredLeft,1);
-    g.setColour(muted);g.setFont(juce::FontOptions(10.5f));g.drawFittedText("LIBERTY MUSIC SOFTWARE  /  v1.0.2",brand,juce::Justification::centredLeft,1);
+    g.setColour(muted);g.setFont(juce::FontOptions(10.5f));g.drawFittedText("LIBERTY MUSIC SOFTWARE  /  v1.0.3",brand,juce::Justification::centredLeft,1);
     auto source=box(layout.source).reduced(5,2);g.setColour(juce::Colours::white);g.setFont(juce::FontOptions(13.f,juce::Font::bold));g.drawFittedText(view.name,source.removeFromTop(24),juce::Justification::centredLeft,1);
     g.setColour(muted);g.setFont(juce::FontOptions(11.f));g.drawFittedText(juce::String(int(view.piece.notes.size()))+juce::String::fromUTF8(" notes  •  ")+juce::String(view.piece.ppq)+" PPQ",source,juce::Justification::centredLeft,1);
     const char* titlesFr[]={"Orchestration","Analyse musicale","Articulations","Piano Roll","Rack orchestral","Expression cinématique","Synchronisation DAW","Partition / Export","Bibliothèque de presets"};

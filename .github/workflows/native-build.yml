@@ -47,12 +47,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maestro-1.0.2-wrapper-report-${{ matrix.os }}
+          name: Maestro-1.0.3-wrapper-report-${{ matrix.os }}
           path: build/LibertyMaestro_artefacts/Release/Qualification/CI-wrapper-report.json
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
-          name: Maestro-1.0.2-${{ matrix.os }}
+          name: Maestro-1.0.3-${{ matrix.os }}
           path: build/LibertyMaestro_artefacts/Release/
           if-no-files-found: error
 

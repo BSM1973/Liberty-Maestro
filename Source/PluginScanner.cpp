@@ -76,10 +76,20 @@ juce::String MaestroScannerService::reason(ProbeResult r){
 void MaestroScannerService::scan(juce::File specific){
     ScanLock guard;if(!guard.acquired){update("Another Maestro instance is scanning / Scan en cours dans une autre instance");return;}
     loadCatalogue();
-    struct Candidate{juce::String format,id;};std::vector<Candidate> list;maestro::scan::Inventory seen;maestro::scan::Counts counts;
-    juce::StringArray report;report.add("LIBERTY MAESTRO - Scan V2 / "+juce::Time::getCurrentTime().toString(true,true));
+    struct Candidate{juce::String format,id;juce::PluginDescription metadata;};std::vector<Candidate> list;maestro::scan::Inventory seen;maestro::scan::Counts counts;
+    juce::StringArray report;report.add("LIBERTY MAESTRO - Scan V3 / "+juce::Time::getCurrentTime().toString(true,true));
     auto temp=juce::File::getSpecialLocation(juce::File::tempDirectory);
-    auto add=[&](juce::String format,juce::String id){if(seen.add(format.toStdString(),id.toStdString()))list.push_back({format,id});};
+    auto add=[&](juce::String format,juce::String id,const juce::XmlElement* metadata=nullptr){
+        if(!seen.add(format.toStdString(),id.toStdString()))return;
+        Candidate c{format,id,{}};
+        if(metadata){juce::PluginDescription d;if(d.loadFromXml(*metadata)&&d.pluginFormatName==format&&d.fileOrIdentifier==id)c.metadata=d;}
+        list.push_back(std::move(c));
+    };
+    auto record=[&](const juce::PluginDescription& d){
+        std::lock_guard<std::mutex> l(mutex);
+        auto it=std::find_if(entries.begin(),entries.end(),[&](const auto& x){return same(x,d);});
+        if(it==entries.end())entries.push_back(d);else *it=d;
+    };
     auto discover=[&](const juce::String& format,const juce::File& folder){
         if(cancelled)return;
         update("Listing / Inventaire "+format);auto result=temp.getNonexistentChildFile("maestro-list",".xml");
@@ -87,7 +97,7 @@ void MaestroScannerService::scan(juce::File specific){
         const auto before=list.size();auto outcome=child(options,result,120000);
         if(outcome==ProbeResult::ok){
             auto xml=juce::XmlDocument::parse(result);
-            if(xml&&xml->hasTagName("Candidates")){for(auto* p=xml->getFirstChildElement();p;p=p->getNextElement())if(p->hasTagName("Candidate"))add(format,p->getStringAttribute("id"));
+            if(xml&&xml->hasTagName("Candidates")){for(auto* p=xml->getFirstChildElement();p;p=p->getNextElement())if(p->hasTagName("Candidate"))add(format,p->getStringAttribute("id"),p->getFirstChildElement());
                 report.add(format+" | discovered "+juce::String(int(list.size()-before)));
             }else{++counts.listingFailed;report.add(format+" | malformed inventory");}
         }else if(outcome!=ProbeResult::cancelled){++counts.listingFailed;report.add(format+" | inventory failed: "+reason(outcome));}
@@ -113,6 +123,16 @@ void MaestroScannerService::scan(juce::File specific){
     counts.discovered=int(list.size());
     for(const auto& item:list){
         if(cancelled)break;if(self(item.id)){++counts.excludedSelf;continue;}
+        // Registered AU metadata is not an instantiation result and is never quarantined.
+        if(item.format=="AudioUnit"&&item.metadata.name.isNotEmpty()){
+            ++counts.probed;
+            if(self(item.metadata.name)){++counts.excludedSelf;continue;}
+            record(item.metadata);
+            ++counts.registeredAU;
+            report.add(item.format+" | registered metadata; load not tested | "+item.metadata.name+" | "+item.id);
+            if(counts.probed%100==0)saveCatalogue();
+            continue;
+        }
         auto mark=root.getChildFile("scan-quarantine-v2").getChildFile(juce::String::toHexString((item.format+"|"+item.id).hashCode64())+".blocked");
         if(mark.existsAsFile()){++counts.blocked;report.add(item.format+" | QUARANTINE | "+item.id+" | "+mark.loadFileAsString());continue;}
         if(!mark.replaceWithText("Interrupted scan")){++counts.failed;report.add(item.format+" | Cannot write scan marker | "+item.id);continue;}
@@ -122,15 +142,14 @@ void MaestroScannerService::scan(juce::File specific){
         if(outcome==ProbeResult::ok){
             auto xml=juce::XmlDocument::parse(result);
             if(xml&&xml->hasTagName("Plugins")){
-                successful=true;std::lock_guard<std::mutex> l(mutex);
+                successful=true;
                 for(auto* p=xml->getFirstChildElement();p;p=p->getNextElement()){
                     juce::PluginDescription d;if(!d.loadFromXml(*p))continue;
                     if(self(d.name)){++ignoredSelf;continue;}
                     if(d.pluginFormatName!=item.format)continue;
-                    ++descriptions;auto it=std::find_if(entries.begin(),entries.end(),[&](const auto& x){return same(x,d);});
-                    if(it==entries.end())entries.push_back(d);else *it=d;
+                    ++descriptions;record(d);
                 }
-                if(descriptions==0&&ignoredSelf==0){++counts.noDescription;detail="No plugin description (incompatible or unavailable)";}
+                if(descriptions==0&&ignoredSelf==0){++counts.noDescription;detail="No metadata returned";if(xml->hasAttribute("error"))detail+=": "+xml->getStringAttribute("error");}
                 else if(ignoredSelf>0&&descriptions==0){++counts.excludedSelf;detail="Maestro excluded (recursive hosting)";}
                 else detail=juce::String(descriptions)+" descriptions";
             }else detail="Malformed probe XML";
@@ -143,7 +162,7 @@ void MaestroScannerService::scan(juce::File specific){
         if(counts.probed%25==0)saveCatalogue();
     }
     saveCatalogue();for(const auto& d:catalogue())if(d.isInstrument)++counts.instruments;else ++counts.effects;
-    auto summary=juce::String(counts.discovered)+" candidates, "+juce::String(counts.instruments)+" instruments, "+juce::String(counts.effects)+" effects, "+juce::String(counts.failed)+" failed, "+juce::String(counts.blocked)+" blocked, "+juce::String(counts.noDescription)+" without metadata, "+juce::String(counts.listingFailed)+" inventory errors";
+    auto summary=juce::String(counts.discovered)+" candidates, "+juce::String(counts.instruments)+" instruments, "+juce::String(counts.effects)+" effects, "+juce::String(counts.failed)+" failed, "+juce::String(counts.blocked)+" blocked, "+juce::String(counts.noDescription)+" without metadata, "+juce::String(counts.listingFailed)+" inventory errors, "+juce::String(counts.registeredAU)+" AU registered (load not tested)";
     report.add(summary);reportFile().replaceWithText(report.joinIntoString("\n"));
     update((cancelled?juce::String::fromUTF8("Cancelled / Annulé"):juce::String::fromUTF8("Scan finished / Terminé"))+" - "+summary);
 }
