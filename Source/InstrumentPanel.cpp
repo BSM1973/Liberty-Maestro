@@ -16,7 +16,12 @@ InstrumentPanel::InstrumentPanel(MaestroProcessor& p):processor(p){
     pan.setSliderStyle(juce::Slider::LinearHorizontal);pan.setRange(-100,100,1);pan.setTextBoxStyle(juce::Slider::TextBoxRight,false,40,22);
     for(int i=1;i<=16;++i)channel.addItem("Ch "+juce::String(i),i);
     scan.onClick=[this]{processor.scanner.start();};stopScan.onClick=[this]{processor.scanner.cancel();};retry.onClick=[this]{if(processor.scanner.clearQuarantine())processor.scanner.start();};
-    report.onClick=[this]{auto f=processor.scanner.reportFile();if(f.existsAsFile())f.startAsProcess();};
+    report.onClick=[this]{
+        auto scanFile=processor.scanner.reportFile(),loadFile=scanFile.getSiblingFile("load-report.txt");
+        juce::PopupMenu menu;menu.addItem(1,tr("Rapport du scanner","Scanner report"),scanFile.existsAsFile());
+        menu.addItem(2,tr("Diagnostic de chargement","Load diagnostics"),loadFile.existsAsFile());
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&report),[scanFile,loadFile](int id){if(id==1)scanFile.startAsProcess();else if(id==2)loadFile.startAsProcess();});
+    };
     add.onClick=[this]{if(chooser)return;chooser=std::make_unique<juce::FileChooser>(tr("Choisir un plugin ou dossier","Choose a plugin or folder"),juce::File(),"*.vst3;*.component");juce::Component::SafePointer<InstrumentPanel> safe(this);chooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles|juce::FileBrowserComponent::canSelectDirectories,[safe](const juce::FileChooser& f){if(!safe)return;auto file=f.getResult();if(file!=juce::File())safe->processor.scanner.start(file);safe->chooser.reset();});};
     browse.onClick=[this]{showBrowser();};role.onChange=[this]{processor.rack->audition(selectedRole());updateSlot();};
     load.onClick=[this]{if(chosen&&chosen->isInstrument){auto r=selectedRole();windows[r].reset();processor.rack->load(r,*chosen);updateSlot();}};
@@ -75,7 +80,7 @@ void InstrumentPanel::updateSlot(){
 }
 void InstrumentPanel::timerCallback(){
     bool busy=processor.scanner.isBusy();scan.setEnabled(!busy);add.setEnabled(!busy);retry.setEnabled(!busy);stopScan.setEnabled(busy);
-    report.setEnabled(processor.scanner.reportFile().existsAsFile());if((hadScan&&!busy)||(!busy&&lastCatalogSize!=processor.scanner.catalogueSize()))updateCatalog();hadScan=busy;auto text=processor.scanner.status();if(text.isNotEmpty()){auto localized=localizedStatus(text);status.setText(localized,juce::dontSendNotification);status.setTooltip(localized);}
+    report.setEnabled(processor.scanner.reportFile().existsAsFile()||processor.scanner.reportFile().getSiblingFile("load-report.txt").existsAsFile());if((hadScan&&!busy)||(!busy&&lastCatalogSize!=processor.scanner.catalogueSize()))updateCatalog();hadScan=busy;auto text=processor.scanner.status();if(text.isNotEmpty()){auto localized=localizedStatus(text);status.setText(localized,juce::dontSendNotification);status.setTooltip(localized);}
     for(size_t r=0;r<windows.size();++r)if(windows[r]&&windows[r]->plugin!=processor.rack->instance(r))windows[r].reset();
     if(!isVisible())return;
     updateSlot();play.setEnabled(!processor.rack->isPlaying());stop.setEnabled(processor.rack->isPlaying());repaint();

@@ -32,12 +32,15 @@ InstrumentRack::Infos InstrumentRack::info()const{const juce::SpinLock::ScopedLo
 std::shared_ptr<juce::AudioPluginInstance> InstrumentRack::instance(size_t r)const{const juce::SpinLock::ScopedLockType guard(mutex);return r<slots.size()?slots[r].plugin:nullptr;}
 namespace {
 juce::File loadMarker(const juce::PluginDescription& d){
-    auto folder=juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Liberty Music Software").getChildFile("Liberty Maestro").getChildFile("load-quarantine-v2");
+    auto folder=juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Liberty Music Software").getChildFile("Liberty Maestro").getChildFile("load-quarantine-v3");
     folder.createDirectory();
     return folder.getChildFile(juce::String::toHexString(("load|"+d.pluginFormatName+"|"+d.fileOrIdentifier).hashCode64())+".blocked");
 }
 juce::String preflight(const juce::PluginDescription& d,double sr,int block,const std::atomic<bool>& cancel,const std::atomic<bool>& stop){
     auto helper=MaestroScannerService::helperExecutable();
+#if JUCE_MAC
+    helper=helper.getParentDirectory().getParentDirectory().getChildFile("Helpers").getChildFile("MaestroLoadHost.app").getChildFile("Contents").getChildFile("MacOS").getChildFile("MaestroLoadHost");
+#endif
     if(!helper.existsAsFile())return "Isolated host helper missing";
     auto tmp=juce::File::getSpecialLocation(juce::File::tempDirectory);
     auto request=tmp.getNonexistentChildFile("maestro-load-request",".xml"),result=tmp.getNonexistentChildFile("maestro-load-result",".xml");
@@ -51,8 +54,9 @@ juce::String preflight(const juce::PluginDescription& d,double sr,int block,cons
     }
     auto report=juce::XmlDocument::parse(result);
     auto stage=report?report->getStringAttribute("stage", "unknown"):juce::String("creation");
-    if(child.getExitCode()!=0||!report||!report->hasTagName("LoadCheckResult")||!report->getBoolAttribute("ok"))
-        return "Isolated host: "+stage+" - "+(report?report->getStringAttribute("error","process failed"):juce::String("process crashed or returned no result"));
+    const auto code=child.getExitCode();
+    if(code!=0||!report||!report->hasTagName("LoadCheckResult")||!report->getBoolAttribute("ok"))
+        return "Isolated host: "+stage+" - "+(report?report->getStringAttribute("error","process failed"):juce::String("process crashed or returned no result"))+" (exit "+juce::String(int(code))+")";
     return {};
 }
 }

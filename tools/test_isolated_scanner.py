@@ -19,7 +19,14 @@ with tempfile.TemporaryDirectory() as td:
         xml=ET.Element("LoadCheck",rate="48000",block="512")
         xml.append(d)
         ET.ElementTree(xml).write(request,encoding="utf-8")
-        checked=run("loadcheck",d.get("format"),str(request),tag="LoadCheckResult")
+        if mac:
+            host=root/"Standalone/LIBERTY MAESTRO.app/Contents/Helpers/MaestroLoadHost.app/Contents/MacOS/MaestroLoadHost"
+            if dest.exists(): dest.unlink()
+            subprocess.run([str(host),"loadcheck",d.get("format"),str(request),str(dest)],check=True,timeout=125)
+            checked=ET.parse(dest).getroot()
+            assert checked.get("host")=="native-gui", ET.tostring(checked)
+        else:
+            checked=run("loadcheck",d.get("format"),str(request),tag="LoadCheckResult")
         assert checked.get("ok")=="1" and checked.get("stage")=="complete",ET.tostring(checked)
     loadcheck(next(x for x in types if x.get("isInstrument")=="1"))
     run("list","VST3",str(vst.parent),tag="Candidates")

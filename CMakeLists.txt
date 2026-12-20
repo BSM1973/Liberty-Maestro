@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(LibertyMaestro VERSION 1.0.4 LANGUAGES C CXX)
+project(LibertyMaestro VERSION 1.0.5 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -91,10 +91,23 @@ if(MAESTRO_BUILD_PLUGIN)
   target_sources(MaestroScanner PRIVATE Source/ScannerMain.cpp)
   target_compile_definitions(MaestroScanner PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1 $<$<PLATFORM_ID:Darwin>:JUCE_PLUGINHOST_AU=1>)
   target_link_libraries(MaestroScanner PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
+  if(APPLE)
+    juce_add_gui_app(MaestroLoadHost PRODUCT_NAME "MaestroLoadHost"
+      COMPANY_NAME "Liberty Music Software" BUNDLE_ID "com.libertymusicsoftware.maestro.loadhost")
+    target_sources(MaestroLoadHost PRIVATE Source/LoadHostMain.cpp)
+    target_compile_definitions(MaestroLoadHost PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_AU=1)
+    target_link_libraries(MaestroLoadHost PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
+  endif()
   foreach(format IN LISTS MAESTRO_FORMATS)
     add_dependencies(LibertyMaestro_${format} MaestroScanner)
     add_custom_command(TARGET LibertyMaestro_${format} POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:MaestroScanner>" "$<TARGET_FILE_DIR:LibertyMaestro_${format}>")
+    if(APPLE)
+      add_dependencies(LibertyMaestro_${format} MaestroLoadHost)
+      add_custom_command(TARGET LibertyMaestro_${format} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:LibertyMaestro_${format}>/../Helpers"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "$<TARGET_BUNDLE_DIR:MaestroLoadHost>" "$<TARGET_FILE_DIR:LibertyMaestro_${format}>/../Helpers/MaestroLoadHost.app")
+    endif()
   endforeach()
   # Separate JUCE host: loads the produced wrapper, not the shared processor target.
   juce_add_gui_app(MaestroQualification PRODUCT_NAME "Liberty Maestro Qualification"
